@@ -331,6 +331,7 @@
 #include "third_party/blink/renderer/core/resize_observer/resize_observer_entry.h"
 #include "third_party/blink/renderer/core/resize_observer/resize_observer_size.h"
 #include "third_party/blink/renderer/core/sanitizer/sanitizer_api.h"
+#include "third_party/blink/renderer/core/script/classic_script.h"
 #include "third_party/blink/renderer/core/script/detect_javascript_frameworks.h"
 #include "third_party/blink/renderer/core/script/script_runner.h"
 #include "third_party/blink/renderer/core/scroll/scrollbar_theme.h"
@@ -344,6 +345,7 @@
 #include "third_party/blink/renderer/core/svg/svg_use_element.h"
 #include "third_party/blink/renderer/core/svg_element_factory.h"
 #include "third_party/blink/renderer/core/svg_names.h"
+#include "third_party/blink/renderer/core/tce_script.h"
 #include "third_party/blink/renderer/core/timing/render_blocking_metrics_reporter.h"
 #include "third_party/blink/renderer/core/timing/soft_navigation_heuristics.h"
 #include "third_party/blink/renderer/core/trustedtypes/trusted_html.h"
@@ -4010,44 +4012,46 @@ void Document::ImplicitClose() {
 
   load_event_progress_ = kLoadEventInProgress;
 
-  // TizenTube userscript injection.
-  if (IsA<HTMLDocument>(this)) {
-    Element* script_container = head();
-
-    if (!script_container) {
-      script_container = documentElement();
-    }
-
-    if (script_container) {
+  // Install the TV script once, outside child frames and unrelated links.
+  if (IsA<HTMLDocument>(this) && GetFrame() && GetFrame()->IsMainFrame() &&
+      domWindow() && IsTceTvPage(Url())) {
+    Element* container = head();
+    if (!container)
+      container = documentElement();
+    if (container && !getElementById(AtomicString("tce-userscript"))) {
       auto* script = CreateRawElement(html_names::kScriptTag);
-
-      double epoch_time = base::Time::Now().InMillisecondsFSinceUnixEpochIgnoringNull();
-      std::string url =
-        std::string("https://cdn.jsdelivr.net/npm/@foxreis/tizentube/dist/userScript.js?v=")
-        + std::to_string(epoch_time);
-
+      script->setAttribute(html_names::kIdAttr, AtomicString("tce-userscript"));
+      script->setAttribute(html_names::kCrossoriginAttr, AtomicString("anonymous"));
+      double now = base::Time::Now().InMillisecondsFSinceUnixEpochIgnoringNull();
+      std::string url = std::string(kTceScriptUrl) + "?v=" + std::to_string(now);
       script->setAttribute(html_names::kSrcAttr, AtomicString(url.c_str()));
+      container->appendChild(script);
 
-      script_container->appendChild(script);
-
-      // Request to cdn.jsdelivr.net with HEAD method to see if JSDelivr is reachable.
-      auto* request_script = CreateRawElement(html_names::kScriptTag);
-      // Use a small script to check if the JSDelivr is reachable.
-      std::string check_script = R"(
-      const errMsg = 'JSDelivr is not reachable, TizenTube userscript will not be loaded. This can happen due to network issues (such as your DNS server not resolving cdn.jsdelivr.net) or if your ISP is blocking access to JSDelivr.';
-        fetch('https://cdn.jsdelivr.net/npm/@foxreis/tizentube/dist/userScript.js', { method: 'HEAD' })
-          .then(response => {
-            if (!response.ok) {
-              console.error('JSDelivr is not reachable. Status:', response.status);
-              h5vcc.tizentube.ShowAlertDialog('Error', errMsg);
-            }
-          })
-          .catch(error => {
-            h5vcc.tizentube.ShowAlertDialog('Error', errMsg);
-          });
-      )";
-      request_script->setTextContent(AtomicString(check_script.c_str()));
-      script_container->appendChild(request_script);
+      // A failed HEAD alone must not replace a successful script GET.
+      ClassicScript::CreateUnspecifiedScript(
+          String(R"JS((() => {
+            const remote = document.getElementById('tce-userscript');
+            if (!remote) return;
+            const fallback = () => {
+              if (window.__tceStarted || window.__tceFallback) return;
+              window.__tceFallback = true;
+              console.warn('TCE: using the script bundled with the APK');
+              window.TceScript.load();
+            };
+            const timeout = setTimeout(fallback, 8000);
+            remote.onerror = fallback;
+            remote.onload = () => {
+              clearTimeout(timeout);
+              if (!window.__tceStarted) fallback();
+            };
+            fetch(remote.src.split('?')[0], {
+              method: 'HEAD', credentials: 'omit', redirect: 'error'
+            }).then(response => {
+              if (!response.ok) console.warn('TCE: Pages status', response.status);
+            }).catch(() => console.warn('TCE: Pages unavailable'));
+          })())JS"),
+          ScriptSourceLocationType::kInternal)
+          ->RunScript(domWindow());
     }
   }
 

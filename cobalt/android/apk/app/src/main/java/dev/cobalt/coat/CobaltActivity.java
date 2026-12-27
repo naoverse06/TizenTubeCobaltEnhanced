@@ -52,6 +52,7 @@ import dev.cobalt.shell.Shell;
 import dev.cobalt.shell.ShellManager;
 import dev.cobalt.shell.ShellManagerJni;
 import dev.cobalt.shell.StartupGuard;
+import dev.cobalt.util.AssetLoader;
 import dev.cobalt.util.DisplayUtil;
 import dev.cobalt.util.JavaSwitches;
 import dev.cobalt.util.Log;
@@ -553,6 +554,8 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
     if (mTceUpdater != null) {
       List<String> tvOrigins = Collections.singletonList("https://www.youtube.com");
       javascriptInjector.addPossiblyUnsafeInterface(
+          new BundledScript(), "TceScript", CobaltJavaScriptInterface.class, tvOrigins);
+      javascriptInjector.addPossiblyUnsafeInterface(
           mTceUpdater, "TceUpdater", CobaltJavaScriptInterface.class, tvOrigins);
     }
     for (CobaltJavaScriptAndroidObject javascriptAndroidObject : mJavaScriptAndroidObjectList) {
@@ -564,6 +567,20 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
           javascriptAndroidObject.getJavaScriptInterfaceName(),
           CobaltJavaScriptInterface.class,
           /* originAllowlist= */ new ArrayList<String>());
+    }
+  }
+
+  /** Offers the fixed APK resource only. The WebContents may navigate during the asset read. */
+  public final class BundledScript {
+    @CobaltJavaScriptInterface
+    public void load() {
+      String source = AssetLoader.loadJavaScriptFromAssets(getApplicationContext(), "tce/userScript.js");
+      evaluateJavaScript(
+          "if (location.origin === 'https://www.youtube.com' && "
+              + "(location.pathname === '/tv' || location.pathname === '/tv/') && "
+              + "window.__tceFallback && !window.__tceStarted) {\n"
+              + source
+              + "\n}");
     }
   }
 

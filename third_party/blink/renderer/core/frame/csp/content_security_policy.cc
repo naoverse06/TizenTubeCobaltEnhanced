@@ -70,6 +70,7 @@
 #include "third_party/blink/renderer/core/inspector/console_message.h"
 #include "third_party/blink/renderer/core/inspector/inspector_audits_issue.h"
 #include "third_party/blink/renderer/core/securitypolicyviolation_disposition_names.h"
+#include "third_party/blink/renderer/core/tce_script.h"
 #include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
@@ -903,10 +904,24 @@ bool ContentSecurityPolicy::AllowFromSource(
 
   CSPCheckResult result = CSPCheckResult::Allowed();
 
-  // Add an allow list array
+  // Only the TV document needs the TCE script, its HEAD probe and the APK feed.
+  if (delegate_ && IsTceTvPage(delegate_->Url()) &&
+      redirect_status == RedirectStatus::kNoRedirect) {
+    const auto& target = url.GetString();
+    if (type == CSPDirectiveName::ConnectSrc &&
+        (target == kTceScriptUrl ||
+         target.StartsWith("https://api.github.com/repos/naoverse06/"
+                           "TizenTubeCobaltEnhanced/releases?"))) {
+      return true;
+    }
+    if (type == CSPDirectiveName::ScriptSrcElem &&
+        target.StartsWith(WTF::StrCat({kTceScriptUrl, "?v="})) &&
+        !url.HasFragmentIdentifier()) {
+      return true;
+    }
+  }
+
   const Vector<std::string> kAllowList = {
-      "cdn.jsdelivr.net",
-      "api.github.com",
       "sponsor.ajay.app",
       "dearrow-thumb.ajay.app",
       "tizentube.app"
