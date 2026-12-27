@@ -3,6 +3,7 @@
 
 """Exercise release handoff without network access, keys or an Android build."""
 
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
@@ -15,6 +16,7 @@ from unittest.mock import patch
 import prepare_release as release
 import plan_release as planner
 import release_worker as worker
+import worker_startup as startup
 
 
 APK = 'a' * 40
@@ -89,6 +91,22 @@ class ReleaseWorkerTests(unittest.TestCase):
             self.assertEqual([r.run_id for r in worker.pending(since, seen)], [42])
             self.assertEqual(worker.pending(since, seen), [])
 
+    def test_offline_startup_waits_for_both_workflows_and_allows_removal(self):
+        root = Path('work') / 'apk'
+        with patch.object(startup.subprocess, 'run') as git:
+            git.return_value.returncode = 1
+            self.assertFalse(startup.configured(root))
+            git.reset_mock()
+            git.return_value.returncode = 0
+            self.assertTrue(startup.configured(root))
+            self.assertEqual({(call.args[0][2], call.args[0][-1]) for call in git.call_args_list},
+                             {(path, f'refs/remotes/origin/{branch}:.github/workflows/release.yml')
+                              for path in [root, root.parent / 'TizenTube'] for branch in ['main', 'dev']})
+        with patch.object(worker, 'pending') as pending, patch.object(worker, 'process') as process:
+            worker.watch(True, active=lambda: False)
+            pending.assert_not_called()
+            process.assert_not_called()
+
     def test_temporary_failure_in_second_repository_does_not_consume_first_request(self):
         since = datetime(2026, 1, 1, tzinfo=timezone.utc)
         seen = set()
@@ -99,6 +117,22 @@ class ReleaseWorkerTests(unittest.TestCase):
                 worker.pending(since, seen)
             self.assertFalse(seen)
             self.assertEqual([r.run_id for r in worker.pending(since, seen)], [42])
+
+    def test_new_registration_waits_for_the_old_monitor_and_ignores_duplicates(self):
+        with (tempfile.TemporaryDirectory() as temp, patch.object(startup, 'DIRECTORY', Path(temp)),
+              ExitStack() as old, ExitStack() as new, ExitStack() as duplicate):
+            def acquire(stack, installation):
+                return startup.acquire_monitor(stack, release.exclusive, installation, lambda: True)
+
+            self.assertTrue(acquire(old, 'old'))
+            with patch.object(startup.time, 'sleep', side_effect=lambda _: old.close()) as wait:
+                self.assertTrue(acquire(new, 'new'))
+                self.assertFalse(acquire(duplicate, 'new'))
+                wait.assert_called_once()
+            active = iter([True, False])
+            with patch.object(startup.time, 'sleep'):
+                self.assertFalse(startup.acquire_monitor(duplicate, release.exclusive, 'removed',
+                                                         lambda: next(active)))
 
     def test_wake_during_poll_discards_sleep_requests_and_resets_the_cutoff(self):
         before = datetime(2026, 1, 1, 10, tzinfo=timezone.utc)
