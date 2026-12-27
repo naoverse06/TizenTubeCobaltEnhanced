@@ -16,7 +16,7 @@
 
 ## APK を作り直す前の確認
 
-リポジトリのルートで Python 3.11 以上と Node.js 26.13 以上を使います。[TCE / APK checks](.github/workflows/tce-checks.yml) でも同じ検査を行います。
+リポジトリのルートで Python 3.11 以上と Node.js 26.13 以上を使います。[Test pull request](.github/workflows/tce-checks.yml) でも同じ検査を行います。
 
 ```sh
 python -B -m unittest discover -s tools/tce -v
