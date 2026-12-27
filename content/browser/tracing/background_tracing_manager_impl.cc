@@ -24,6 +24,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/threading/sequence_bound.h"
 #include "base/time/time.h"
+#include "base/trace_event/named_trigger.h"
 #include "base/tracing/trace_time.h"
 #include "base/uuid.h"
 #include "base/values.h"
@@ -1022,6 +1023,23 @@ bool BackgroundTracingManagerImpl::DoEmitNamedTrigger(
     const std::string& trigger_name,
     std::optional<int32_t> value,
     uint64_t flow_id) {
+#if BUILDFLAG(IS_ANDROID)
+  // PreFreezeBackgroundMemoryTrimmer starts compaction on a worker under
+  // its lock. It ignores the result, so notify UI observers asynchronously.
+  if (trigger_name == "start-self-compaction" &&
+      !BrowserThread::CurrentlyOn(BrowserThread::UI)) {
+    if (BrowserThread::IsThreadInitialized(BrowserThread::UI)) {
+      GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE, base::BindOnce(
+                         [](std::optional<int32_t> sample, uint64_t id) {
+                           base::trace_event::EmitNamedTrigger(
+                               "start-self-compaction", sample, id);
+                         },
+                         value, flow_id));
+    }
+    return false;
+  }
+#endif
   DCHECK_CURRENTLY_ON(BrowserThread::UI);
 
   auto it = named_trigger_observers_.find(trigger_name);
