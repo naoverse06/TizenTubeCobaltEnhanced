@@ -166,6 +166,8 @@ android_library("cobalt_main_java") {
     "apk/app/src/main/java/dev/cobalt/coat/NetworkStatus.java",
     "apk/app/src/main/java/dev/cobalt/coat/NullCobaltFactory.java",
     "apk/app/src/main/java/dev/cobalt/coat/ResourceOverlay.java",
+    "apk/app/src/main/java/dev/cobalt/coat/TceApkDownloader.java",
+    "apk/app/src/main/java/dev/cobalt/coat/TceApkVerifier.java",
     "apk/app/src/main/java/dev/cobalt/coat/TceUpdater.java",
     "apk/app/src/main/java/dev/cobalt/coat/javabridge/AmatiDeviceInspector.java",
     "apk/app/src/main/java/dev/cobalt/coat/javabridge/CobaltJavaScriptAndroidObject.java",

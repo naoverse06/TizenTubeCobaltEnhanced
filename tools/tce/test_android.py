@@ -50,7 +50,11 @@ class AndroidInputs(unittest.TestCase):
         updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
         self.assertIn('"manifest_package=app.tizentube.cobalt.enhanced"', build)
         self.assertIn('PACKAGE_NAME = "app.tizentube.cobalt.enhanced"', updater)
-        self.assertIn('https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases/download/v', updater)
+        downloader = (COAT / 'TceApkDownloader.java').read_text(encoding='utf-8')
+        self.assertIn('https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases/download/v', downloader)
+        for source in ('TceUpdater.java', 'TceApkDownloader.java', 'TceApkVerifier.java'):
+            self.assertTrue((COAT / source).is_file(), source)
+            self.assertIn(f'"apk/app/src/main/java/dev/cobalt/coat/{source}"', build)
 
     def test_tce_shares_only_the_update_cache_with_the_installer(self):
         manifest = (SHELL / 'shell_apk/AndroidManifest.xml.jinja2').read_text(encoding='utf-8')

@@ -71,7 +71,7 @@ APK はこのリポジトリの Releases に登録します。ブランチを更
 - 正式版は `vX.Y.Z`、先行版は `vX.Y.Z-dev.N` です。各番号に余分な先頭のゼロは付けず、N は 1 から始めます。タグと先行版の指定を合わせます。取り込むコミットが意図したブランチのものか、公開前に確認してください。
 - 両版でアプリ ID `app.tizentube.cobalt.enhanced` と配布鍵を共通にし、バージョンと `versionCode` をともに増やします。同じリリースの32・64ビット版は同じ番号にします。古い版を修正して再配布する場合も、新しい版を作ります。
 - 添付名は `TCE-<versionCode>-armeabi-v7a.apk` と `TCE-<versionCode>-arm64-v8a.apk` です。上の正式版の例なら `TCE-43-armeabi-v7a.apk` と `TCE-43-arm64-v8a.apk` です。下書きに両方を添付し、各ファイルが 512 MiB 以下で、GitHub の `digest` が手元の SHA-256 と一致することを確認してから公開します。
-- [Android 側の更新処理](../../cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceUpdater.java)はダウンロードしたファイルの SHA-256、アプリ ID、インストール済みアプリとの署名者の一致、版、CPU 別のライブラリを確認します。配布前に両 CPU で旧版からの更新、設定保持、許可拒否とキャンセルを確認してください。
+- [Android 側の更新処理](../../cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceUpdater.java)では、[取得時の検査](../../cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceApkDownloader.java)で容量と SHA-256 を、[APK の検査](../../cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceApkVerifier.java)でアプリ ID、インストール済みアプリとの署名者の一致、版、CPU 別のライブラリを確認します。配布前に両 CPU で旧版からの更新、設定保持、許可拒否とキャンセルを確認してください。
 
 ## ビルドせずに次の版と変更履歴を確認する
 
