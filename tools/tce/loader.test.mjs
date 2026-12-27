@@ -17,6 +17,40 @@ const header = await readFile(new URL('tce_script.h', core), 'utf8');
 const url = header.match(/kTceScriptUrl\[\]\s*=\s*"([^"]+)"/)?.[1];
 assert.equal(url, 'https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js');
 
+test('the TV startup script applies the selector setting before YouTube caches past visits', async () => {
+    const shell = await readFile(new URL('../../cobalt/shell/browser/shell.cc', import.meta.url), 'utf8');
+    const startup = shell.match(/AddDocumentStartJavaScript\(\s*uR"JS\(([\s\S]*?)\)JS",\s*\{"https:\/\/www\.youtube\.com"\}/);
+    assert.ok(startup, 'Expected a document-start script restricted to YouTube');
+    const script = new Script(startup[1]);
+    const storageKey = 'yt.leanback.default::recurring_actions';
+    const selector = 'startup-screen-account-selector-with-guest';
+    const now = Date.UTC(2026, 0, 20);
+    const old = now - 13 * 60 * 60 * 1000;
+    const saved = JSON.stringify({ data: { data: {
+        [selector]: { timesFired: 3, lastFired: old }, other: { lastFired: old }
+    } } });
+    function start(settings, record = saved, pathname = '/tv', subframe = false) {
+        const window = {};
+        window.top = subframe ? {} : window;
+        const storage = new Map([['ytaf-configuration', settings], [storageKey, record]]);
+        const localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
+        script.runInNewContext({ window, location: { pathname }, localStorage, Date: { now: () => now } });
+        return storage.get(storageKey);
+    }
+
+    const disabled = '{"enableWhoIsWatchingMenu":false,"permanentlyEnableWhoIsWatchingMenu":true}';
+    const expected = JSON.parse(saved);
+    expected.data.data[selector].lastFired = now;
+    assert.deepEqual(JSON.parse(start(disabled)), expected);
+    assert.deepEqual(JSON.parse(start(null, saved, '/tv/')), expected);
+    assert.equal(start('{"enableWhoIsWatchingMenu":true}'), saved);
+    assert.equal(start(disabled, saved, '/watch'), saved);
+    assert.equal(start(disabled, saved, '/tv', true), saved);
+    assert.equal(start(disabled, null), null);
+    assert.equal(start(disabled, 'broken'), 'broken');
+    assert.equal(start('broken'), saved);
+});
+
 function page(version = '1.0.0') {
     let loads = 0;
     const window = {

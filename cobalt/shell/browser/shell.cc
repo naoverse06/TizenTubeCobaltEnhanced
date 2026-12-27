@@ -631,6 +631,33 @@ void Shell::DidStopLoading() {
 }
 
 void Shell::RegisterInjectedJavaScript() {
+#if BUILDFLAG(IS_ANDROIDTV)
+  // YouTube caches the previous visit before the TCE userscript loads. Mark
+  // only the startup selector as recent, without choosing an account.
+  auto profile_script = js_communication_host_->AddDocumentStartJavaScript(
+      uR"JS((() => {
+        if (window !== window.top || location.username || location.password ||
+            (location.pathname !== '/tv' && location.pathname !== '/tv/')) return;
+        try {
+          const settings = JSON.parse(localStorage.getItem('ytaf-configuration'));
+          if (settings?.enableWhoIsWatchingMenu) return;
+          const key = 'yt.leanback.default::recurring_actions';
+          const record = JSON.parse(localStorage.getItem(key));
+          const selector = record?.data?.data?.['startup-screen-account-selector-with-guest'];
+          if (!selector) return;
+          selector.lastFired = Date.now();
+          localStorage.setItem(key, JSON.stringify(record));
+        } catch {
+          // Missing or unreadable preferences must not block startup.
+        }
+      })())JS",
+      {"https://www.youtube.com"});
+  if (profile_script.error_message) {
+    LOG(WARNING) << "Failed to register TCE profile script: "
+                 << *profile_script.error_message;
+  }
+#endif
+
   // Get the embedded header resource
   GeneratedResourceMap resource_map;
   CobaltJavaScriptPolyfill::GenerateMap(resource_map);
