@@ -21,6 +21,8 @@
     <string name="tce_launcher_name" translatable="false">TizenTube Enhanced</string>
     <string name="url_hint">Type URL Here</string>
     <string name="browser_process_initialization_failed">Initialization failed.</string>
+    <string name="tce_update_download_failed">Could not download or verify the update. Check your connection and free space, then try again.</string>
+    <string name="tce_update_install_failed">Could not open the installer. Check whether Android allows TizenTube Cobalt Enhanced to install apps.</string>
     <!-- Error message when there's a problem connecting to the network. -->
     <string name="starboard_platform_connection_error">Can\'t connect right now</string>
     <!-- Button label on network connection error to retry the request. -->

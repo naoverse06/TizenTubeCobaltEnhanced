@@ -1,0 +1,74 @@
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+"""Fast checks on TCE's Android resources and bridge declarations, without GN."""
+
+from pathlib import Path
+import re
+import unittest
+from xml.etree import ElementTree
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SHELL = ROOT / 'cobalt/shell/android'
+COAT = ROOT / 'cobalt/android/apk/app/src/main/java/dev/cobalt/coat'
+
+
+class AndroidInputs(unittest.TestCase):
+    def test_translations_and_resource_registration(self):
+        res = SHELL / 'java/res'
+        build = (SHELL / 'BUILD.gn').read_text(encoding='utf-8')
+        declared = set(re.findall(r'^\s*"(java/res/values[^/"]*/strings.xml)"', build, re.M))
+        actual = {p.relative_to(SHELL).as_posix() for p in res.glob('values*/strings.xml')}
+        self.assertEqual(declared, actual)
+
+        def strings(path):
+            result = {}
+            for item in ElementTree.parse(path).findall('string'):
+                name = item.attrib['name']
+                text = ''.join(item.itertext()).strip()
+                self.assertTrue(text, (path, name))
+                self.assertNotIn(name, result, path)
+                if name.startswith('tce_'):
+                    self.assertNotRegex(text, r'\bTCE\b', (path, name))
+                result[name] = sorted(re.findall(r'%(?:\d+\$)?[a-zA-Z]', text))
+            return result
+
+        default = strings(res / 'values/strings.xml')
+        japanese = strings(res / 'values-ja/strings.xml')
+        for path in res.glob('values-*/strings.xml'):
+            for key, placeholders in strings(path).items():
+                with self.subTest(locale=path.parent.name, key=key):
+                    self.assertIn(key, default)
+                    self.assertEqual(placeholders, default[key])
+        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
+        for key in set(re.findall(r'R\.string\.(tce_\w+)', updater)):
+            self.assertIn(key, japanese)
+
+    def test_updater_targets_the_installed_tce_package(self):
+        build = (ROOT / 'cobalt/android/BUILD.gn').read_text(encoding='utf-8')
+        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
+        self.assertIn('"manifest_package=app.tizentube.cobalt.enhanced"', build)
+        self.assertIn('PACKAGE_NAME = "app.tizentube.cobalt.enhanced"', updater)
+        self.assertIn('https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases/download/v', updater)
+
+    def test_tce_shares_only_the_update_cache_with_the_installer(self):
+        manifest = (SHELL / 'shell_apk/AndroidManifest.xml.jinja2').read_text(encoding='utf-8')
+        self.assertEqual(manifest.count('"android.permission.ACCESS_NETWORK_STATE"'), 1)
+        self.assertIn("manifest_package == 'app.tizentube.cobalt.enhanced'", manifest)
+        self.assertIn('tce_file_paths', manifest)
+        resources = (SHELL / 'BUILD.gn').read_text(encoding='utf-8')
+        self.assertIn('"java/res/xml/tce_file_paths.xml"', resources)
+        paths = ElementTree.parse(SHELL / 'java/res/xml/tce_file_paths.xml').getroot()
+        self.assertEqual([(e.tag, e.get('path')) for e in paths], [('cache-path', 'tce-updates/')])
+        legacy = ElementTree.parse(SHELL / 'java/res/xml/file_paths.xml')
+        self.assertIsNotNone(legacy.find("files-path[@path='.']"))
+
+    def test_tv_bridge_exports_the_apk_abi_and_update_methods(self):
+        bridge = (COAT / 'BaseStarboardBridge.java').read_text(encoding='utf-8')
+        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
+        # On translated ARM images the preferred device ABI can be x86_64.
+        self.assertRegex(bridge, r'getArchitecture\(\)\s*\{\s*return CobaltBuildInfo\.APK_ABI;')
+        self.assertIn('CobaltBuildInfo.APK_ABI', updater)
+        self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public int getVersionCode\(\)')
+        self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public boolean download\(')

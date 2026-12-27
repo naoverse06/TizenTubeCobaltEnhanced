@@ -1037,6 +1037,8 @@ public class BaseStarboardBridge {
 
   @CalledByNative
   protected boolean installAppFromURL(String url) {
+    // TCE exposes only its origin-restricted, verified release installer.
+    if (TceUpdater.PACKAGE_NAME.equals(mAppContext.getPackageName())) return false;
     java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
     android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     executor.execute(() -> {
@@ -1100,7 +1102,7 @@ public class BaseStarboardBridge {
 
   @CalledByNative
   protected String getArchitecture() {
-    return Build.SUPPORTED_ABIS[0];
+    return CobaltBuildInfo.APK_ABI;
   }
 
   @CalledByNative

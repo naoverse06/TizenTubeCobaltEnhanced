@@ -34,7 +34,6 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.GET_ACCOUNTS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- This is needed when targeting API 28+ to use foreground services -->
@@ -164,7 +163,7 @@
           android:grantUriPermissions="true">
           <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"
-            android:resource="@xml/file_paths" />
+            android:resource="@xml/{{ 'tce_file_paths' if manifest_package == 'app.tizentube.cobalt.enhanced' else 'file_paths' }}" />
         </provider>
 
         <!-- Disables at startup init of Emoji2. See http://crbug.com/1205141 -->

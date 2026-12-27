@@ -129,6 +129,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   private static final AtomicInteger sRetryCount = new AtomicInteger(0);
 
   private String mStartDeepLink;
+  private TceUpdater mTceUpdater;
 
   private Object mBackInvokedCallback;
 
@@ -493,6 +494,9 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
+    if (TceUpdater.PACKAGE_NAME.equals(getPackageName())) {
+      mTceUpdater = TceUpdater.getInstance(this);
+    }
     startDIALServers();
     
     setupStartupGuard();
@@ -546,6 +550,11 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
     JavascriptInjector javascriptInjector = JavascriptInjector.fromWebContents(webContents);
 
     javascriptInjector.setAllowInspection(true);
+    if (mTceUpdater != null) {
+      List<String> tvOrigins = Collections.singletonList("https://www.youtube.com");
+      javascriptInjector.addPossiblyUnsafeInterface(
+          mTceUpdater, "TceUpdater", CobaltJavaScriptInterface.class, tvOrigins);
+    }
     for (CobaltJavaScriptAndroidObject javascriptAndroidObject : mJavaScriptAndroidObjectList) {
       Log.d(
           TAG,
@@ -641,6 +650,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
 
   @Override
   protected void onPause() {
+    if (mTceUpdater != null) mTceUpdater.onPause(this);
     mPhysicalBackKeyPressed = false;
     if (useStarboardLifeCycle()) {
       AppEventBridge.handleBlurEvent(System.nanoTime() / 1000L);
@@ -723,6 +733,13 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
       CobaltContentBrowserClient.dispatchFocus();
     }
     StartupGuard.getInstance().setStartupMilestone(StartupGuard.ACTIVITY_ON_DESTROY);
+    if (mTceUpdater != null) mTceUpdater.onResume(this);
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean hasFocus) {
+    super.onWindowFocusChanged(hasFocus);
+    if (hasFocus && mTceUpdater != null) mTceUpdater.onWindowFocusGained(this);
   }
 
   @Override

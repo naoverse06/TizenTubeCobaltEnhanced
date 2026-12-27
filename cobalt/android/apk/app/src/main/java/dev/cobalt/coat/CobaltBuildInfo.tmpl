@@ -19,6 +19,9 @@ package dev.cobalt.coat;
  * Generated at build time from CobaltBuildInfo.tmpl via java_cpp_template.
  */
 public final class CobaltBuildInfo {
+    // The device's preferred ABI can differ from the installed single-ABI APK.
+    public static final String APK_ABI = COBALT_APK_ABI;
+
 #if defined(COBALT_IS_RELEASE_BUILD)
     public static final boolean IS_RELEASE_BUILD = true;
 #else
