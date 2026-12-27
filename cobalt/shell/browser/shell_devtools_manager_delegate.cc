@@ -46,6 +46,7 @@
 #include "ui/base/resource/resource_bundle.h"
 
 #if BUILDFLAG(IS_ANDROID)
+#include "base/android/apk_info.h"
 #include "content/public/browser/android/devtools_auth.h"
 #include "net/socket/unix_domain_server_socket_posix.h"
 #endif
@@ -179,6 +180,12 @@ int ShellDevToolsManagerDelegate::GetHttpHandlerPort() {
 // static
 void ShellDevToolsManagerDelegate::StartHttpHandler(
     BrowserContext* browser_context) {
+#if BUILDFLAG(IS_ANDROID)
+  // The same native library is packaged for debug and non-debug Android apps.
+  if (!base::android::apk_info::is_debug_app()) {
+    return;
+  }
+#endif
   std::string frontend_url;
   DevToolsAgentHost::StartRemoteDebuggingServer(
       CreateSocketFactory(), browser_context->GetPath(), base::FilePath());

@@ -20,6 +20,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.media.AudioManager;
@@ -212,20 +213,18 @@ public abstract class BaseCobaltActivity extends Activity {
     }
   }
 
-  /**
-   * Returns true if compiled for release (i.e. 'gold' build; false for 'qa'). Subclasses may
-   * override this (e.g. to allow dev args on dogfood builds).
-   */
-  protected boolean isReleaseBuild() {
-    return CobaltBuildInfo.IS_RELEASE_BUILD;
+  private boolean isDebuggableApk() {
+    return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
   }
 
-  /**
-   * Returns true if compiled for development (i.e. 'devel' or 'debug' build; false for 'qa' and
-   * 'gold'). Subclasses may override this.
-   */
+  /** Non-debuggable packages must reject development arguments even with a shared devel library. */
+  protected boolean isReleaseBuild() {
+    return CobaltBuildInfo.IS_RELEASE_BUILD || !isDebuggableApk();
+  }
+
+  /** A shared devel library enables development features only in a debuggable APK. */
   protected boolean isDevelopmentBuild() {
-    return !CobaltBuildInfo.IS_OFFICIAL_BUILD;
+    return !CobaltBuildInfo.IS_OFFICIAL_BUILD && isDebuggableApk();
   }
 
   @Override

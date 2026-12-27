@@ -2440,6 +2440,7 @@ if (!is_robolectric && enable_java_templates) {
           [
             "aapt_locale_allowlist",
             "app_as_shared_lib",
+            "external_distribution_signing",
             "enforce_resource_overlays_in_tests",
             "expected_android_manifest",
             "expected_android_manifest_base",
@@ -3041,6 +3042,7 @@ if (!is_robolectric && enable_java_templates) {
                                [
                                  "expected_libs_and_assets",
                                  "expected_libs_and_assets_base",
+                                 "external_distribution_signing",
                                  "keystore_name",
                                  "keystore_path",
                                  "keystore_password",
@@ -3388,6 +3390,7 @@ if (!is_robolectric && enable_java_templates) {
             "min_sdk_version",
             "native_lib_placeholders",
             "never_incremental",
+            "external_distribution_signing",
             "omit_dex",
             "png_to_webp",
             "post_process_package_resources_script",

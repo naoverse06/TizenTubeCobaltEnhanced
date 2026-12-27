@@ -354,31 +354,59 @@ shared_library_with_jni("libchrobalt") {
   java_targets = [ ":cobalt_apk" ]
 }
 
-android_apk("cobalt_apk") {
+template("tce_apk") {
+  android_apk(target_name) {
+    forward_variables_from(invoker, "*")
+    deps = [
+      ":coat_assets",
+      ":cobalt_apk_java",
+      "//components/crash/android:java",
+      "//components/crash/core/app:chrome_crashpad_handler_named_as_so",
+      "//components/metrics:metrics_java",
+    ]
+    loadable_modules = [ "$root_out_dir/libchrome_crashpad_handler.so" ]
+    shared_libraries = [ ":libchrobalt" ]
+    srcjar_deps = [ ":libchrobalt__jni_registration" ]
+    include_size_info = is_official_build
+  }
+}
+
+tce_apk("cobalt_apk") {
   apk_name = "Cobalt"
   android_manifest = cobalt_manifest
   android_manifest_dep = ":cobalt_manifest"
-  deps = [
-    ":coat_assets",
-    ":cobalt_apk_java",
-    "//components/crash/android:java",
-    "//components/crash/core/app:chrome_crashpad_handler_named_as_so",
-    "//components/metrics:metrics_java",
-  ]
-
-  # This is the packaging strategy used by Chrome on Android L through M. In a
-  # production implementation we should consider the N through P or Q+
-  # approaches described in docs/android_native_libraries.md.
-  loadable_modules = [ "$root_out_dir/libchrome_crashpad_handler.so" ]
-
-  shared_libraries = [ ":libchrobalt" ]
-  srcjar_deps = [ ":libchrobalt__jni_registration" ]
-  include_size_info = is_official_build
   version_code = "203"
   version_name = "2.0.3"
   keystore_path = "../../../../.android/debug.keystore"
   keystore_name = "androiddebugkey"
   keystore_password = "android"
+}
+
+# Keep the development APK, native objects and GN arguments intact. The local
+# packaging command supplies the version and signs outside the build tree.
+_candidate_version = "$root_out_dir/tce-version.json"
+if (path_exists(_candidate_version)) {
+  _version = read_file(_candidate_version, "json")
+  _manifest = "$root_gen_dir/cobalt/android/tce_manifest/AndroidManifest.xml"
+  jinja_template("tce_manifest") {
+    input = "//cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2"
+    output = _manifest
+    variables = [
+      "manifest_package=app.tizentube.cobalt.enhanced",
+      "build_type=$build_type",
+      "tce_candidate=1",
+    ]
+  }
+  tce_apk("tce_unsigned_apk") {
+    apk_name = "TceUnsigned"
+    android_manifest = _manifest
+    android_manifest_dep = ":tce_manifest"
+    version_code = _version.code
+    version_name = _version.name
+    never_incremental = true
+    create_apk_script = false
+    external_distribution_signing = true
+  }
 }
 
 robolectric_binary("cobalt_coat_junit_tests") {

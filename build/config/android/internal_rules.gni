@@ -2181,7 +2181,8 @@ if (enable_java_templates) {
 
     # Useful to have android:debuggable in the manifest even for Release
     # builds. Just omit it for officai
-    if (debuggable_apks) {
+    if (debuggable_apks && !(defined(invoker.external_distribution_signing) &&
+                             invoker.external_distribution_signing)) {
       _args += [ "--debuggable" ]
     }
 
@@ -2685,7 +2686,10 @@ if (enable_java_templates) {
     if (defined(invoker.extra_assets)) {
       _args += [ "--assets=${invoker.extra_assets}" ]
     }
-    if (!_is_robolectric_apk) {
+    # The external signer checks alignment and signs outside the build tree.
+    if (!_is_robolectric_apk &&
+        !(defined(invoker.external_distribution_signing) &&
+          invoker.external_distribution_signing)) {
       _apksigner = "$android_sdk_build_tools/lib/apksigner.jar"
       _zipalign = "$android_sdk_build_tools/zipalign"
       _keystore_path = android_keystore_path
