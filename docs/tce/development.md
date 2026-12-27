@@ -19,7 +19,7 @@ Java の `TceUpdaterTest` は [`//cobalt/android:cobalt_coat_junit_tests`](../..
 ## アプリが起動してから JS が動くまで
 
 1. `BaseCobaltActivity.constructArgs()` が起動引数を組み立てます。`CobaltActivity.finishInitialization()` が `initializeJavaBridge()` で Android との連携を登録し、`loadUrl()` でページを開きます。
-2. Blink の `Document::ImplicitClose()` が `IsTceTvPage()` で対象を判定し、YouTube TV のメイン画面で JS を読み込みます。別に行う HEAD リクエストは接続確認用で、これだけが失敗しても同梱版には切り替わりません。
+2. Blink の `Document::ImplicitClose()` が `IsTceTvPage()` で対象を判定し、YouTube TV のメイン画面で JS を読み込みます。`GetVersion()` が `X.Y.Z-dev.N` の場合は、Pages への通信を始めずに同梱版だけを使います。安定版と通常の開発版は Pages を読み込みます。別に行う HEAD リクエストは接続確認用で、これだけが失敗しても同梱版には切り替わりません。
 3. 取得に失敗した場合や8秒以内に開始できない場合は `window.TceScript.load()` が `CobaltActivity.BundledScript` を通して APK 同梱版を読み込みます。JS 側の `window.__tceStarted` が二重起動を防ぎます。再生にはインターネット接続が必要です。
 
 配信先を変える場合は、取得と HEAD、上表の許可条件、JS 側の `mods/dev/cobalt.mjs` を一緒に確認します。許可する送信先は必要な範囲に絞ります。

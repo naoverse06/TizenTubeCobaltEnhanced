@@ -4024,7 +4024,8 @@ void Document::ImplicitClose() {
       script->setAttribute(html_names::kCrossoriginAttr, AtomicString("anonymous"));
       double now = base::Time::Now().InMillisecondsFSinceUnixEpochIgnoringNull();
       std::string url = std::string(kTceScriptUrl) + "?v=" + std::to_string(now);
-      script->setAttribute(html_names::kSrcAttr, AtomicString(url.c_str()));
+      // Do not start a Pages GET until the installed APK has selected its JS.
+      script->setAttribute(html_names::kDataSrcAttr, AtomicString(url.c_str()));
       container->appendChild(script);
 
       // A failed HEAD alone must not replace a successful script GET.
@@ -4038,13 +4039,19 @@ void Document::ImplicitClose() {
               console.warn('TCE: using the script bundled with the APK');
               window.TceScript.load();
             };
+            const version = window.h5vcc?.tizentube?.GetVersion?.();
+            if (/^\d+\.\d+\.\d+-dev\.[1-9]\d*$/.test(version)) {
+              remote.removeAttribute('data-src');
+              fallback();
+              return;
+            }
             const timeout = setTimeout(fallback, 8000);
             remote.onerror = fallback;
             remote.onload = () => {
               clearTimeout(timeout);
               if (!window.__tceStarted) fallback();
             };
-            fetch(remote.src.split('?')[0], {
+            fetch(remote.dataset.src.split('?')[0], {
               method: 'HEAD', credentials: 'omit', redirect: 'error'
             }).then(response => {
               if (!response.ok) console.warn('TCE: Pages status', response.status);
@@ -4052,6 +4059,10 @@ void Document::ImplicitClose() {
           })())JS"),
           ScriptSourceLocationType::kInternal)
           ->RunScript(domWindow());
+      if (script->isConnected() &&
+          script->FastHasAttribute(html_names::kDataSrcAttr)) {
+        script->setAttribute(html_names::kSrcAttr, AtomicString(url.c_str()));
+      }
     }
   }
 
