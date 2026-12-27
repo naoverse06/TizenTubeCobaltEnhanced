@@ -243,6 +243,18 @@ class ReleasePreparation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.check_history(seen, name, code)
 
+    def test_preview_checks_the_stable_tag_even_without_a_github_release(self):
+        def remote(*args):
+            if args[0] == 'gh':
+                return '[]'
+            self.assertIn('refs/tags/v1.0.0-dev.1', args)
+            self.assertIn('refs/tags/v1.0.0', args)
+            return 'old-commit\trefs/tags/v1.0.0'
+
+        with patch.object(release, 'output', side_effect=remote):
+            with self.assertRaisesRegex(ValueError, 'refs/tags/v1.0.0'):
+                release.preflight_history('1.0.0-dev.1', 1)
+
     def test_newer_release_or_draft_blocks_older_version_without_a_matching_apk(self):
         for draft, assets in [(False, []), (True, [{'name': 'notes.txt'}])]:
             with self.subTest(draft=draft):

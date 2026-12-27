@@ -18,6 +18,8 @@ from build_both import ROOT, TARGETS, sha256
 
 JS = ROOT.parent / 'TizenTube'
 REPO = 'naoverse06/TizenTubeCobaltEnhanced'
+JS_REPO = 'naoverse06/TizenTubeEnhanced'
+INITIAL_VERSION = '1.1.0'
 
 
 def version_key(version):
@@ -54,7 +56,7 @@ def distribution_history(folder):
     return history
 
 
-def next_release(channel, history, bumps, initial_version='1.0.0', first_code=1):
+def next_release(channel, history, bumps, initial_version=INITIAL_VERSION, first_code=1):
     initial = version_key(initial_version)
     if channel not in ('main', 'dev') or initial[3] != math.inf:
         raise ValueError('対象は main または dev、初版は X.Y.Z を指定してください。')
@@ -102,7 +104,7 @@ def release_notes(version, code, source, changes):
     return '\n\n'.join(sections) + '\n'
 
 
-def candidate(channel, history, source, changes, initial_version='1.0.0', first_code=1):
+def candidate(channel, history, source, changes, initial_version=INITIAL_VERSION, first_code=1):
     bumps = [changes[key]['bump'] for key in ('apk', 'js')]
     numbers = next_release(channel, history, bumps, initial_version, first_code)
     if not numbers:
@@ -120,18 +122,20 @@ def local_output(*args):
                                    env={**os.environ, 'GIT_NO_LAZY_FETCH': '1'}).strip()
 
 
-def changes_since(repo, since=None, message=None):
+def changes_since(repo, since=None, message=None, *, until=None):
     command = ['node', JS / '.github/tce/changelog.mjs', '--json']
     if repo == 'apk':
         command.extend(['--apk', ROOT])
     if since:
         command.extend(['--since', since])
+    if until:
+        command.extend(['--until', until])
     if message:
         command.extend(['--message', message])
     return json.loads(local_output(*command))
 
 
-def local_plan(channel, initial_version, first_code):
+def local_plan(channel, initial_version=INITIAL_VERSION, first_code=1, *, pinned=None):
     history = distribution_history(ROOT / 'out/tce-distribution')
     eligible = [p for p in history if channel == 'dev' or p['branch'] == 'main']
     base = eligible[-1] if eligible else None
@@ -142,20 +146,22 @@ def local_plan(channel, initial_version, first_code):
         return {repo: local_output('git', '-C', path, 'rev-parse', 'HEAD')
                 for repo, path in paths.items()}
 
-    source = heads()
+    local = heads()
+    source = pinned or local
     changes = {}
     for repo, path in paths.items():
         if history and history[-1] != base:
             # Do not promote a preview from an unrelated or unmerged branch.
             local_output('git', '-C', path, 'merge-base', '--is-ancestor',
                          history[-1]['source'][repo], source[repo])
-        changes[repo] = changes_since(repo, base['source'][repo] if base else None)
+        tip = {'until': source[repo]} if pinned else {}
+        changes[repo] = changes_since(repo, base['source'][repo] if base else None, **tip)
         if base != published:
             # Keep the bump relative to reserved versions, including an unsent
             # signed build, but retain its changes in the next public notes.
             since = published['source'][repo] if published else None
-            changes[repo]['notes'] = changes_since(repo, since)['notes']
-    if source != heads():
+            changes[repo]['notes'] = changes_since(repo, since, **tip)['notes']
+    if local != heads():
         raise ValueError('計算中に対象のコミットが変わりました。')
     return candidate(channel, history, source, changes, initial_version, first_code)
 
@@ -174,7 +180,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--channel', choices=('main', 'dev'), help='両リポジトリの現在の HEAD を対象に計算')
     mode.add_argument('--demo', action='store_true', help='サンプルで先行版から正式版まで試算')
-    parser.add_argument('--initial-version', default='1.0.0')
+    parser.add_argument('--initial-version', default=INITIAL_VERSION)
     parser.add_argument('--first-code', type=int, default=1)
     parser.add_argument('--save', action='store_true', help='候補を out/tce-plans に保存')
     args = parser.parse_args()

@@ -4,6 +4,7 @@
 """Build and verify both TCE APKs. Default: local rehearsal with a disposable key."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -17,7 +18,7 @@ import zipfile
 
 from build_both import (BUILD, ROOT, SDK, TARGETS, certificate, inspect_apk,
                         output, sha256, wsl)
-from plan_release import JS, REPO, distribution_history, local_plan, version_key
+from plan_release import JS, JS_REPO, REPO, distribution_history, local_plan, version_key
 
 
 SIGNER = SDK / 'lib/apksigner.jar'
@@ -53,30 +54,58 @@ def git(path, *args):
     return output('git', '-C', path, *args)
 
 
-def revisions(branch, distribution):
+def check_build_inputs(key, path, local, remote):
+    # A merge can have a different ID but the exact same tree. Never check out
+    # remote code on the signing PC, including changes to the workflow itself.
+    if local == remote:
+        return
+    changes = git(path, 'diff', '--no-ext-diff', '--no-renames', '--ignore-submodules=none',
+                  '--name-status', local, remote, '--')
+    for change in changes.splitlines():
+        if key != 'js' or not re.fullmatch(
+                r'M\tmods/translations/resources/(?!en\.json$)[A-Za-z0-9-]+\.json', change):
+            raise ValueError(f'{key} のコードが依頼と異なります。確認したコードに手元をそろえてください。')
+
+
+class StaleRequest(ValueError):
+    """A previously checked build request has been superseded."""
+
+
+def revisions(branch, distribution, *, pinned=None):
     result = {}
-    for key, path, repo in [('apk', ROOT, REPO), ('js', JS, 'naoverse06/TizenTubeEnhanced')]:
+    for key, path, repo in [('apk', ROOT, REPO), ('js', JS, JS_REPO)]:
         rev = git(path, 'rev-parse', 'HEAD')
         if distribution:
             if git(path, 'status', '--porcelain', '--untracked-files=all'):
                 raise ValueError(f'{key} に未コミットの変更があります。')
             remote = output('gh', 'api', f'repos/{repo}/commits/{branch}', '--jq', '.sha')
-            if rev != remote:
+            if pinned is not None:
+                if remote != pinned[key] or not re.fullmatch('[0-9a-f]{40}', remote):
+                    raise StaleRequest(f'{key} の {branch} が依頼後に変わりました。')
+                check_build_inputs(key, path, rev, remote)
+                rev = remote
+            elif rev != remote:
                 raise ValueError(f'{key} の HEAD が GitHub の {branch} と異なります。')
         result[key] = rev
     return result
 
 
-def build_pair(version_name, version_code):
+def build_pair(version_name, version_code, *, translations=None):
     source = wsl('wslpath -w "$(cat "$HOME/windows-root")"')
     if not Path(source).samefile(ROOT):
         raise ValueError('この作業場所は WSL の同期元と異なります。')
     apks_by_abi = {}
     previous = None
+    env = os.environ.copy()
+    env.pop('TCE_TRANSLATIONS_REVISION', None)
+    if translations:
+        env['TCE_TRANSLATIONS_REVISION'] = translations
+        # The Windows build enters WSL, which calls Windows Node for the JS.
+        env['WSLENV'] = 'TCE_TRANSLATIONS_REVISION:' + env.get('WSLENV', '')
     for cpu, abi, _ in TARGETS:
         subprocess.run(['wsl.exe', '--distribution', 'CobaltBuild', '--user', 'builder',
                         '--cd', BUILD, '--exec', '/bin/bash', './build-cobalt.sh',
-                        cpu, '--candidate', version_name, str(version_code)], check=True, cwd=ROOT)
+                        cpu, '--candidate', version_name, str(version_code)], check=True, cwd=ROOT, env=env)
         source_tree = wsl('git -C "$HOME/cobalt/src" rev-parse --verify refs/cobalt-build/last')
         apk = ROOT / f'out/android-{cpu}_devel/apks/TceUnsigned.apk'
         js_sha256 = check_package(apk, abi, version_name, version_code)
@@ -156,10 +185,10 @@ def write_plan(directory, plan):
     temp.replace(directory / 'plan.json')
 
 
-def reserve_numbers(directory, plan):
-    # Serialize the last history check and the reservation across local processes.
-    # Closing the file releases the lock even if the signing process is interrupted.
-    with (directory.parent / '.numbers.lock').open('a+b') as lock:
+@contextmanager
+def exclusive(path):
+    # Closing the file releases the lock even if the process is interrupted.
+    with path.open('a+b') as lock:
         if os.name == 'nt':
             import msvcrt
             lock.seek(0)
@@ -167,6 +196,11 @@ def reserve_numbers(directory, plan):
         else:
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def reserve_numbers(directory, plan):
+    with exclusive(directory.parent / '.numbers.lock'):
         check_local_history(plan['version'], plan['code'])
         write_plan(directory, dict(plan, reserved=True))
 
@@ -175,16 +209,21 @@ def preflight_history(version_name, version_code):
     pages = json.loads(output('gh', 'api', '--paginate', '--slurp',
                               f'repos/{REPO}/releases?per_page=100'))
     check_history([r for page in pages for r in page], version_name, version_code)
-    tags = output('git', 'ls-remote', '--refs', f'https://github.com/{REPO}.git',
-                  'refs/tags/v' + version_name)
+    # A preview locks in its eventual stable version. Check both before signing either.
+    stable = version_name.partition('-dev.')[0]
+    refs = ['refs/tags/v' + version_name]
+    if stable != version_name:
+        refs.append('refs/tags/v' + stable)
+    tags = output('git', 'ls-remote', '--refs', f'https://github.com/{REPO}.git', *refs)
     if tags:
-        raise ValueError('指定したタグはすでに存在します。')
+        raise ValueError('先行版または正式版のタグがすでに存在します。' + tags.splitlines()[0].split()[-1])
 
 
 def create_draft(plan, directory):
     if plan['mode'] != 'distribution' or plan['certificate'] != pinned_certificate():
         raise ValueError('テスト署名では下書きを作成できません。')
-    if revisions(plan['branch'], True) != plan['source']:
+    pinned = plan['source'] if plan.get('request') else None
+    if revisions(plan['branch'], True, pinned=pinned) != plan['source']:
         raise ValueError('配布対象のコミットが変わりました。')
     preflight_history(plan['version'], plan['code'])
     files = []
@@ -204,6 +243,7 @@ def create_draft(plan, directory):
     drafts = [item for page in pages for item in page if item['tag_name'] == plan['tag']]
     if len(drafts) != 1 or not matches_draft(drafts[0], plan):
         raise ValueError('GitHub の下書きを確認できません。公開せず添付情報を確認してください。')
+    return drafts[0]
 
 
 def matches_draft(draft, plan):
@@ -272,7 +312,8 @@ def prepare_plan(path, distribution=False, draft=False):
     return prepare(current['version'], current['code'], distribution, draft, candidate=current)
 
 
-def prepare(version_name, version_code, distribution=False, draft=False, *, candidate=None):
+def prepare(version_name, version_code, distribution=False, draft=False, *, candidate=None,
+            request=None, before_sign=None):
     preview = version_key(version_name)[-1] != math.inf
     if not 1 <= version_code <= 2147483647 or (draft and not distribution):
         raise ValueError('版コードまたは配布モードが不正です。')
@@ -280,18 +321,31 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
     mode = 'distribution' if distribution else 'test'
     if distribution:
         check_local_history(version_name, version_code)
-    source = revisions(branch, distribution)
+    pinned = None
+    if request:
+        if not distribution or not candidate or branch != request.branch:
+            raise ValueError('Actions の依頼には対象ブランチの配布候補が必要です。')
+        pinned = request.source
+    source = revisions(branch, distribution, pinned=pinned)
     if candidate and source != candidate['source']:
         raise ValueError('候補とビルド対象のコミットが異なります。')
     if distribution:
         preflight_history(version_name, version_code)
-    apks_by_abi, source_tree, js_sha256 = build_pair(version_name, version_code)
-    if revisions(branch, distribution) != source:
+    apks_by_abi, source_tree, js_sha256 = build_pair(
+        version_name, version_code, translations=source['js'] if pinned else None)
+    if revisions(branch, distribution, pinned=pinned) != source:
         raise ValueError('ビルド中に対象のコミットが変わりました。')
+    if request and (source_tree != git(ROOT, 'rev-parse', source['apk'] + '^{tree}') or
+                    js_sha256 != request.digest):
+        raise ValueError('Actions で検査したコードと APK のソースまたは同梱 JS が異なります。')
     if sha256(JS / 'mods/dist/tce-pages/v1/userScript.js') != js_sha256:
         raise ValueError('生成した JS と同梱した JS が異なります。')
     if set(apks_by_abi) != {abi for _, abi, _ in TARGETS}:
         raise ValueError('32・64ビット版の両方が必要です。')
+    if request:
+        if before_sign is None:
+            raise ValueError('署名前に Actions の依頼を再確認してください。')
+        before_sign(request)
     dest = ROOT / 'out' / ('tce-' + mode)
     dest.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=f'{version_name}-{version_code}-', dir=dest))
@@ -301,6 +355,8 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
         branch=branch, prerelease=preview, source=source, tree=source_tree,
         js_sha256=js_sha256, assets=assets,
     )
+    if request:
+        plan['request'] = request.url
     with tempfile.TemporaryDirectory(prefix='tce-sign-') as temp:
         folder = Path(temp)
         if distribution:

@@ -1,0 +1,132 @@
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  select:
+    if: >-
+      vars.TCE_RELEASE_ENABLED == 'true' && github.actor == 'naoverse06' && github.triggering_actor == github.actor &&
+      (github.repository == 'naoverse06/TizenTubeCobaltEnhanced' || github.repository == 'naoverse06/TizenTubeEnhanced') &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apk: ${{ steps.select.outputs.apk }}
+      js: ${{ steps.select.outputs.js }}
+    steps:
+      - name: Pin both revisions and require a merged dev PR for stable
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          apk=naoverse06/TizenTubeCobaltEnhanced
+          js=naoverse06/TizenTubeEnhanced
+          branch="$GITHUB_REF_NAME"
+          if [[ "$branch" == main ]]; then
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA")
+            dev=$(jq -er '.parents[1].sha' <<< "$commit")
+            jq -e --arg before "$BEFORE" '(.parents | length) == 2 and .parents[0].sha == $before' <<< "$commit"
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+              jq -e --arg sha "$GITHUB_SHA" --arg dev "$dev" --arg repo "$GITHUB_REPOSITORY" '
+                any(.[]; .merged_at and .merge_commit_sha == $sha and .base.ref == "main" and
+                    .head.ref == "dev" and .head.repo.full_name == $repo and .head.sha == $dev)'
+          fi
+          for key in apk js; do
+            repo=${!key}
+            sha=$(gh api "repos/$repo/commits/$branch" --jq .sha)
+            [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$repo" != "$GITHUB_REPOSITORY" || "$sha" == "$GITHUB_SHA" ]]
+            if [[ "$branch" == main ]]; then
+              ahead=$(gh api "repos/$repo/compare/$sha...dev" --jq .ahead_by)
+              if [[ "$ahead" != 0 ]]; then
+                echo "Waiting for the dev PR in $repo. Its merge will start a new run." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            printf -v "${key}_sha" '%s' "$sha"
+          done
+          echo "apk=$apk_sha" >> "$GITHUB_OUTPUT"
+          echo "js=$js_sha" >> "$GITHUB_OUTPUT"
+
+  request:
+    needs: select
+    if: needs.select.outputs.apk && needs.select.outputs.js
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APK: ${{ needs.select.outputs.apk }}
+      JS: ${{ needs.select.outputs.js }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: naoverse06/TizenTubeCobaltEnhanced
+          ref: ${{ env.APK }}
+          path: apk
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/tce/
+            /cobalt/android/BUILD.gn
+            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/BaseStarboardBridge.java
+            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceUpdater.java
+            /cobalt/shell/android/BUILD.gn
+            /cobalt/shell/android/java/res/values*/strings.xml
+            /cobalt/shell/android/java/res/xml/file_paths.xml
+            /cobalt/shell/android/java/res/xml/tce_file_paths.xml
+            /cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2
+            /third_party/blink/renderer/core/tce_script.h
+            /third_party/blink/renderer/core/dom/document.cc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: naoverse06/TizenTubeEnhanced
+          ref: ${{ env.JS }}
+          path: js
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Check the APK inputs
+        working-directory: apk
+        run: |
+          node --test tools/tce/*.test.mjs
+          python3 -B -m unittest discover -s tools/tce -v
+      - name: Test the JavaScript to be bundled
+        working-directory: js/mods
+        id: bundle
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          digest=$(sha256sum dist/tce-pages/v1/userScript.js | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$APK" "$JS" "$digest" > "$RUNNER_TEMP/request.txt"
+      # The PC reads only the artifact name via the API. Nothing from this archive is executed.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tce-v1-${{ github.run_attempt }}-${{ env.APK }}-${{ env.JS }}-${{ steps.bundle.outputs.digest }}
+          path: ${{ runner.temp }}/request.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Show the release request
+        run: |
+          {
+            echo "### Requested $GITHUB_REF_NAME build"
+            echo "- APK: $APK"
+            echo "- JavaScript: $JS"
+            echo "The build PC checks the request, signs both APKs and publishes eligible changes."
+            echo "Check [Releases](https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases) for the actual publication."
+          } >> "$GITHUB_STEP_SUMMARY"
