@@ -55,23 +55,24 @@
     {% endblock %}
 
     <application android:name="{% block application_name %}dev.cobalt.app.CobaltApplication{% endblock %}"
-            android:icon="@mipmap/ic_app"
-            android:banner="@drawable/app_banner"
+            android:icon="@mipmap/tce_icon"
+            android:banner="@drawable/tce_banner"
             android:zygotePreloadName="org.chromium.content_public.app.ZygotePreload"
             {# Always enable debuggable=true for development. This manifest is only used for the development shell (CoAT) and does not affect the production Kimono app. #}
             android:debuggable="true"
-            android:label="{% block application_label %}TizenTube{% endblock %}">
+            android:label="{% block application_label %}@string/tce_app_name{% endblock %}">
         {# Always enable profileable for development. This manifest is only used for the development shell (CoAT) and does not affect the production Kimono app. #}
         <profileable android:shell="true" android:enabled="true" />
         {% block main_activity %}
         <activity android:name="dev.cobalt.app.MainActivity"
+                  android:label="@string/tce_launcher_name"
                   android:launchMode="singleTask"
                   android:theme="@style/CobaltTheme"
                   android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
                   android:windowSoftInputMode="adjustResize"
                   android:supportsPictureInPicture="true"
                   android:exported="true">
-            <meta-data android:name="cobalt.APP_URL" android:value="https://www.youtube.com/tv?additionalDataUrl=http://localhost:8012/apps/YouTube"/>
+            <meta-data android:name="cobalt.APP_URL" android:value="https://www.youtube.com/tv?additionalDataUrl=http://localhost:8013/apps/YouTube"/>
             <meta-data android:name="cobalt.ENABLE_SPLASH_SCREEN" android:value="true"/>
             <meta-data android:name="com.google.android.tv.pip.category" android:value="communication" />
             <meta-data android:name="cobalt.EVERGREEN_LITE" android:value="false"/>
@@ -85,7 +86,7 @@
               <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
               <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:label="@string/tce_app_name">
               <action android:name="android.intent.action.VIEW"/>
               <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
               <category android:name="android.intent.category.DEFAULT"/>

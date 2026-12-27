@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Licensed under the Apache License, Version 2.0. See http://www.apache.org/licenses/LICENSE-2.0 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@mipmap/ic_app" />
+    <item>
+        <vector
+            android:width="80dp"
+            android:height="80dp"
+            android:viewportWidth="320"
+            android:viewportHeight="320">
+            <path
+                android:fillColor="#602D50"
+                android:strokeColor="#E4FAFF"
+                android:strokeWidth="6"
+                android:pathData="M232,192a40,40 0,1 1,0 80a40,40 0,1 1,0 -80Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M218,211H247V220H228V228H244V236H228V244H247V253H218Z" />
+        </vector>
+    </item>
+</layer-list>

@@ -33,7 +33,8 @@ import java.util.Map;
 
 public class DIALServer {
   private static final String TAG = "DIALServer";
-  private static final int DIAL_PORT = 8012;
+  // The original app listens on 8012. Keep this in sync with cobalt.APP_URL.
+  static final int DIAL_PORT = 8013;
   private static final String DIAL_PATH = "/apps/youtube";
   private static final String DIAL_XML_PATH = "/dd.xml"; 
   private static DIALServer sInstance;
@@ -149,18 +150,15 @@ public class DIALServer {
   }
 
   public static String getFriendlyName(Context context) {
-    String deviceName = null;
-    if (context != null) {
-      deviceName = Settings.Global.getString(context.getContentResolver(), "device_name");
-    }
-    if (deviceName == null || deviceName.isEmpty()) {
-      return "TizenTube";
-    }
-    return "TizenTube (" + deviceName + ")";
+    if (context == null) return "TizenTube Cobalt Enhanced";
+    String name = context.getString(dev.cobalt.coat.R.string.tce_app_name);
+    String deviceName = Settings.Global.getString(context.getContentResolver(), "device_name");
+    return deviceName == null || deviceName.isEmpty() ? name : name + " (" + deviceName + ")";
   }
 
   public static String getDialUdn(Context context) {
-    return generateDialUuid(getPlatformUuidSeed(context));
+    String app = context == null ? "TCE" : context.getPackageName();
+    return generateDialUuid(app + ":" + getPlatformUuidSeed(context));
   }
 
   private static String getPlatformUuidSeed(Context context) {

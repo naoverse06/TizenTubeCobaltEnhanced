@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Licensed under the Apache License, Version 2.0. See http://www.apache.org/licenses/LICENSE-2.0 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/app_banner" />
+    <item>
+        <!-- Keep the original artwork at every density and cover the Android TV caption. -->
+        <vector
+            android:width="160dp"
+            android:height="90dp"
+            android:viewportWidth="320"
+            android:viewportHeight="180">
+            <path
+                android:fillColor="#602D50"
+                android:pathData="M141,103H280a16,16 0,0 1,0 32H141a16,16 0,0 1,0 -32Z" />
+            <!-- Cobalt Enhanced -->
+            <group android:translateX="138" android:translateY="111" android:scaleX="0.84">
+                <path
+                    android:strokeColor="#FFFFFF"
+                    android:strokeWidth="2.65"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:pathData="
+                        M11.5,3C8,-0.7 1,1 1,8C1,15 8,16.7 11.5,13
+                        M19.5,5a5,5 0,1 1,0 10a5,5 0,1 1,0 -10
+                        M28.5,1V15 M28.5,10a5,5 0,1 0,10 0a5,5 0,1 0,-10 0
+                        M52,5V15 M52,10a5,5 0,1 0,-10 0a5,5 0,1 0,10 0
+                        M56.5,1V15
+                        M62,2.5V12Q62,15 65,15H66 M60,5H66
+                        M84,1.5H75V14.5H84 M75,8H82
+                        M88,5V15 M88,10C88,3.6 97,3 97,9V15
+                        M101.5,1V15 M101.5,10C101.5,3.6 110.5,3 110.5,9V15
+                        M124,5V15 M124,10a5,5 0,1 0,-10 0a5,5 0,1 0,10 0
+                        M128.5,5V15 M128.5,10C128.5,3.6 137.5,3 137.5,9V15
+                        M149,6.3C146,3.4 141,5.4 141,10C141,14.6 146,16.6 149,13.7
+                        M152.5,9.8H162C162,3.1 152.5,3.1 152.5,9.8C152.5,14.9 158,16.5 161,13.8
+                        M175.5,1V15 M175.5,10a5,5 0,1 0,-10 0a5,5 0,1 0,10 0" />
+            </group>
+        </vector>
+    </item>
+</layer-list>

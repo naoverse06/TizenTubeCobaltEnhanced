@@ -122,7 +122,8 @@ public class DiscoveryServer {
     String responseSt = (st == null || st.isEmpty()) ? DIAL_SERVICE_TYPE : st;
     StringBuilder response = new StringBuilder();
     response.append("HTTP/1.1 200 OK\r\n");
-    response.append("LOCATION: http://").append(localIp).append(":8012/dd.xml\r\n");
+    response.append("LOCATION: http://").append(localIp).append(":")
+        .append(DIALServer.DIAL_PORT).append("/dd.xml\r\n");
     response.append("CACHE-CONTROL: max-age=1800\r\n");
     response.append("EXT:\r\n");
     response.append("BOOTID.UPNP.ORG: 1\r\n");
