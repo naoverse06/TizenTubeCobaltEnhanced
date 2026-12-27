@@ -23,6 +23,7 @@ Android TV 用の非公式フォークです。`origin` は `naoverse06/TizenTub
 
 ## ビルドと検証
 
+- GitHub Actions では [Test pull request](.github/workflows/tce-checks.yml) で軽量テストを実行します。`dev` からの下書き PR と [Release](.github/workflows/release.yml) の連携は[配布手順](docs/tce/releases.md)を参照します。本家と同期するときは、`27.lts` や `staging` 向けの自動処理が再び含まれていないか確認します。
 - [軽量テスト](CONTRIBUTING.md#apk-を作り直す前の確認) は `python -B -m unittest discover -s tools/tce -v` と `node --test tools/tce/loader.test.mjs` です。Android の定義・翻訳と JS の読み込み処理を確認します。Java の実行、端末の表示、操作は別に検証します。
 - 長時間の再ビルドを避けるため、まず既存のJSとAndroid連携APIで実現できるか確認します。APK側が必要な場合も、変更と検証に必要なCPUだけを差分ビルドします。専用WSLの `out/android-arm_devel` と `out/android-arm64_devel` は削除・初期化せず、失敗時もログと完了済みの処理を残します。
 - このPCではWindows側を編集し、専用WSLのGNとNinjaで開発版を差分ビルドします。同期元は固定です。別のworktreeでは実行前に同期元を確認します。PowerShellで `$build = "$HOME\AppData\Local\TizenTubeCobalt"` を設定し、端末の対応CPUに合わせて次のどちらかを実行します。
@@ -39,9 +40,9 @@ Android TV 用の非公式フォークです。`origin` は `naoverse06/TizenTub
 
 ## 配布方針
 
-TCE のアプリ ID は `app.tizentube.cobalt.enhanced` です。開発版はデバッグ可能な開発署名版です。配布版と署名鍵が異なるため、同じ ID のまま上書きできません。更新先は `naoverse06/TizenTubeCobaltEnhanced` の GitHub Releases です。正式版のみが初期値で、`dev` の設定では先行版も対象です。ブランチからの自動配布は行いません。公開作業は明示的な依頼がある場合に限ります。
+TCE のアプリ ID は `app.tizentube.cobalt.enhanced` です。開発版はデバッグ可能な開発署名版です。配布版と署名鍵が異なるため、同じ ID のまま上書きできません。更新先は `naoverse06/TizenTubeCobaltEnhanced` の GitHub Releases です。正式版のみが初期値で、`dev` の設定では先行版も対象です。配布の連携は初期状態では無効です。両リポジトリで連携を有効にして PC を配布モードで監視している間だけ、手動の `dev` 依頼と `dev` から `main` へのマージで配布できます。初版の既定値は `1.1.0` です。安定版の公開後は JS を配信し、両方の `dev` を履歴の上書きなしで公開済みの `main` に同期します。準備・テストでは `--publish` や自動起動の `-Publish` を使いません。公開作業は明示的な依頼がある場合に限ります。
 
-配信先は `https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js` です。読み込み失敗時や8秒以内に開始できないときは `CobaltActivity.BundledScript` が APK 同梱版を読み込みます。このPCのビルドボタンは隣の `TizenTube/mods` で `node delivery/build.mjs` を実行し、WSL の `cobalt/android/tce-assets/` に生成物を置きます。APK 内の `assets/tce/` と JS の SHA-256 を照合します。
+先行版（`X.Y.Z-dev.N`）は同梱 JS のみを使い、安定版と通常の開発版の配信先は `https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js` です。読み込み失敗時や8秒以内に開始できないときは `CobaltActivity.BundledScript` が APK 同梱版を読み込みます。このPCのビルドボタンは隣の `TizenTube/mods` で `node delivery/build.mjs` を実行し、WSL の `cobalt/android/tce-assets/` に生成物を置きます。APK 内の `assets/tce/` と JS の SHA-256 を照合します。
 
 ## このPCの専用スキル
 
