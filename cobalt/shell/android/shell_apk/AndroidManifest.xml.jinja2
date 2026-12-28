@@ -53,6 +53,7 @@
     {% block extra_uses_permissions %}
     {% endblock %}
 
+    {# Google TV uses the application label for the name below the home screen icon. #}
     <application android:name="{% block application_name %}dev.cobalt.app.CobaltApplication{% endblock %}"
             android:icon="@mipmap/tce_icon"
             android:banner="@drawable/tce_banner"
@@ -60,7 +61,7 @@
             {% if not tce_candidate|default(false) %}
             android:debuggable="true"
             {% endif %}
-            android:label="{% block application_label %}@string/tce_app_name{% endblock %}">
+            android:label="{% block application_label %}@string/tce_launcher_name{% endblock %}">
         {% if not tce_candidate|default(false) %}
         <profileable android:shell="true" android:enabled="true" />
         {% endif %}
