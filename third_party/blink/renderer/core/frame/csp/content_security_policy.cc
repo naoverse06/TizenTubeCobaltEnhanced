@@ -83,6 +83,7 @@
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/weborigin/reporting_disposition.h"
 #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+#include "third_party/blink/renderer/platform/wtf/text/ascii_ctype.h"
 #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_hasher.h"
@@ -96,6 +97,23 @@ using network::mojom::ContentSecurityPolicySource;
 using network::mojom::ContentSecurityPolicyType;
 
 namespace {
+
+// Allow only a count lookup for one video, excluding other API operations.
+bool IsTceRatingRequest(const AtomicString& target) {
+  constexpr char kPrefix[] =
+      "https://returnyoutubedislikeapi.com/votes?videoId=";
+  constexpr unsigned kIdStart = sizeof(kPrefix) - 1;
+  if (target.length() != kIdStart + 11 || !target.StartsWith(kPrefix)) {
+    return false;
+  }
+  for (unsigned i = kIdStart; i < target.length(); ++i) {
+    const auto c = target[i];
+    if (!IsASCIIAlphanumeric(c) && c != '-' && c != '_') {
+      return false;
+    }
+  }
+  return true;
+}
 
 // Returns true if the given `header_type` should be checked given
 // `check_header_type` and `reporting_disposition`.
@@ -904,12 +922,12 @@ bool ContentSecurityPolicy::AllowFromSource(
 
   CSPCheckResult result = CSPCheckResult::Allowed();
 
-  // Only the TV document needs the TCE script, its HEAD probe and the APK feed.
+  // Restrict TCE's script, update checks and rating lookups to the TV document.
   if (delegate_ && IsTceTvPage(delegate_->Url()) &&
       redirect_status == RedirectStatus::kNoRedirect) {
     const auto& target = url.GetString();
     if (type == CSPDirectiveName::ConnectSrc &&
-        (target == kTceScriptUrl ||
+        (target == kTceScriptUrl || IsTceRatingRequest(target) ||
          target.StartsWith("https://api.github.com/repos/naoverse06/"
                            "TizenTubeCobaltEnhanced/releases?"))) {
       return true;
