@@ -632,14 +632,42 @@ void Shell::DidStopLoading() {
 
 void Shell::RegisterInjectedJavaScript() {
 #if BUILDFLAG(IS_ANDROIDTV)
-  // YouTube caches the previous visit before the TCE userscript loads. Mark
-  // only the startup selector as recent, without choosing an account.
-  auto profile_script = js_communication_host_->AddDocumentStartJavaScript(
+  // YouTube can parse Home and cache the previous visit before TCE loads.
+  auto startup_script = js_communication_host_->AddDocumentStartJavaScript(
       uR"JS((() => {
         if (window !== window.top || location.username || location.password ||
             (location.pathname !== '/tv' && location.pathname !== '/tv/')) return;
         try {
           const settings = JSON.parse(localStorage.getItem('ytaf-configuration'));
+          if (settings?.enableAdBlock !== false) {
+            const parse = JSON.parse;
+            const keep = item => !item?.adSlotRenderer;
+            const filterRow = row => {
+              if (Array.isArray(row?.items)) row.items = row.items.filter(keep);
+            };
+            JSON.parse = function parseStartupResponse() {
+              // Leave any later wrapper intact when the userscript takes over.
+              if (window.__tceStarted) {
+                if (JSON.parse === parseStartupResponse) JSON.parse = parse;
+                return parse.apply(this, arguments);
+              }
+              const response = parse.apply(this, arguments);
+              const surface = response?.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer;
+              const sections = surface?.content?.sectionListRenderer ??
+                  response?.contents?.sectionListRenderer ??
+                  response?.continuationContents?.sectionListContinuation;
+              if (Array.isArray(sections?.contents)) {
+                sections.contents = sections.contents.filter(keep);
+                for (const entry of sections.contents) {
+                  filterRow(entry?.shelfRenderer?.content?.horizontalListRenderer);
+                }
+              }
+              filterRow(response?.continuationContents?.horizontalListContinuation);
+              return response;
+            };
+          }
+
+          // Mark only the startup selector as recent, without choosing an account.
           if (settings?.enableWhoIsWatchingMenu) return;
           const key = 'yt.leanback.default::recurring_actions';
           const record = JSON.parse(localStorage.getItem(key));
@@ -652,9 +680,9 @@ void Shell::RegisterInjectedJavaScript() {
         }
       })())JS",
       {"https://www.youtube.com"});
-  if (profile_script.error_message) {
-    LOG(WARNING) << "Failed to register TCE profile script: "
-                 << *profile_script.error_message;
+  if (startup_script.error_message) {
+    LOG(WARNING) << "Failed to register TCE startup script: "
+                 << *startup_script.error_message;
   }
 #endif
 

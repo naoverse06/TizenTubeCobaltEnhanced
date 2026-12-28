@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { Script } from 'node:vm';
+import { createContext, Script } from 'node:vm';
 
 // Exercise Blink's actual inline JavaScript without compiling the browser.
 const core = new URL('../../third_party/blink/renderer/core/', import.meta.url);
@@ -17,11 +17,12 @@ const header = await readFile(new URL('tce_script.h', core), 'utf8');
 const url = header.match(/kTceScriptUrl\[\]\s*=\s*"([^"]+)"/)?.[1];
 assert.equal(url, 'https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js');
 
-test('the TV startup script applies the selector setting before YouTube caches past visits', async () => {
-    const shell = await readFile(new URL('../../cobalt/shell/browser/shell.cc', import.meta.url), 'utf8');
-    const startup = shell.match(/AddDocumentStartJavaScript\(\s*uR"JS\(([\s\S]*?)\)JS",\s*\{"https:\/\/www\.youtube\.com"\}/);
-    assert.ok(startup, 'Expected a document-start script restricted to YouTube');
-    const script = new Script(startup[1]);
+const shell = await readFile(new URL('../../cobalt/shell/browser/shell.cc', import.meta.url), 'utf8');
+const startup = shell.match(/AddDocumentStartJavaScript\(\s*uR"JS\(([\s\S]*?)\)JS",\s*\{"https:\/\/www\.youtube\.com"\}/);
+assert.ok(startup, 'Expected a document-start script restricted to YouTube');
+const startupScript = new Script(startup[1]);
+
+test('the TV startup script applies the selector setting before YouTube caches past visits', () => {
     const storageKey = 'yt.leanback.default::recurring_actions';
     const selector = 'startup-screen-account-selector-with-guest';
     const now = Date.UTC(2026, 0, 20);
@@ -34,7 +35,7 @@ test('the TV startup script applies the selector setting before YouTube caches p
         window.top = subframe ? {} : window;
         const storage = new Map([['ytaf-configuration', settings], [storageKey, record]]);
         const localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
-        script.runInNewContext({ window, location: { pathname }, localStorage, Date: { now: () => now } });
+        startupScript.runInNewContext({ window, location: { pathname }, localStorage, Date: { now: () => now } });
         return storage.get(storageKey);
     }
 
@@ -49,6 +50,40 @@ test('the TV startup script applies the selector setting before YouTube caches p
     assert.equal(start(disabled, null), null);
     assert.equal(start(disabled, 'broken'), 'broken');
     assert.equal(start('broken'), saved);
+});
+
+test('the first Home response is filtered before the userscript takes over', () => {
+    function start(settings, pathname = '/tv') {
+        const window = {};
+        window.top = window;
+        const localStorage = { getItem: key => key === 'ytaf-configuration' ? settings : null };
+        const context = createContext({ window, location: { pathname }, localStorage });
+        const json = new Script('JSON').runInContext(context);
+        const original = json.parse;
+        startupScript.runInContext(context);
+        return { window, json, original };
+    }
+
+    const ad = { adSlotRenderer: {} };
+    const video = { tileRenderer: { contentId: 'regular' } };
+    const shelf = items => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
+    const home = contents => JSON.stringify({ contents: { tvBrowseRenderer: { content: {
+        tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents } } }
+    } } } });
+    const input = home([ad, shelf([video, ad, ad]), ad]);
+    for (const settings of [null, '{"enableWhoIsWatchingMenu":true,"reloadHomeOnStartup":false}']) {
+        const { window, json, original } = start(settings);
+        assert.equal(JSON.stringify(json.parse(input)), home([shelf([video])]));
+        const more = items => JSON.stringify({ continuationContents: { horizontalListContinuation: { items } } });
+        assert.equal(JSON.stringify(json.parse(more([ad, ad, video]))), more([video]));
+        assert.equal(json.parse('{"n":1}', (key, value) => key === 'n' ? 2 : value).n, 2);
+        window.__tceStarted = true;
+        assert.equal(JSON.stringify(json.parse(input)), input);
+        assert.equal(json.parse, original);
+    }
+    for (const { json, original } of [start('{"enableAdBlock":false}'), start(null, '/watch')]) {
+        assert.equal(json.parse, original);
+    }
 });
 
 function page(version = '1.0.0') {
