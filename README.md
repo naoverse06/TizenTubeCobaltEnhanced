@@ -4,7 +4,7 @@
     <img width="600px" src=".github/assets/tce-banner.png" alt="TizenTube Cobalt Enhanced">
 </p>
 
-**TizenTube Cobalt Enhanced** is an unofficial fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV. It installs alongside the original app and stores settings separately.
+**TizenTube Cobalt Enhanced** is an unofficial fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV.
 
 **TizenTube Cobalt** is an app based on [Cobalt](https://cobalt.dev) that enhances your favourite streaming website viewing experience by removing ads, adding [SponsorBlock](https://sponsor.ajay.app/) support, and providing useful features like video speed control.
 
@@ -18,7 +18,7 @@ Cobalt is a lightweight, cross-platform application container and runtime for HT
 ## Features
 
 - **Ad Blocker**: Enjoy your favourite streaming website without interruptions from ads.
-- **SponsorBlock Support**: Automatically skip sponsored segments in videos.
+- **[SponsorBlock](https://sponsor.ajay.app/) Support**: Automatically skip sponsored segments in videos.
 - **Video Speed Control**: Adjust playback speed to your preference.
 - **[DeArrow](https://dearrow.ajay.app/) Support**: Remove clickbait and misleading video titles.
 
