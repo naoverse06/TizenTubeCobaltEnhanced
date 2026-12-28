@@ -2,7 +2,6 @@
 
 <p align="center">
     <img width="600px" src=".github/assets/tce-banner.png" alt="TizenTube Cobalt Enhanced">
-    <br>
 </p>
 
 **TizenTube Cobalt Enhanced** is an unofficial fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV. It installs alongside the original app and stores settings separately.
