@@ -39,6 +39,7 @@ jobs:
             /cobalt/shell/android/java/res/xml/file_paths.xml
             /cobalt/shell/android/java/res/xml/tce_file_paths.xml
             /cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2
+            /cobalt/shell/browser/shell.cc
             /third_party/blink/renderer/core/tce_script.h
             /third_party/blink/renderer/core/dom/document.cc
       - name: Check the latest work branch commit

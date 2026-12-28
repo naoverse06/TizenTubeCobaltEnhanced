@@ -90,6 +90,7 @@ jobs:
             /cobalt/shell/android/java/res/xml/file_paths.xml
             /cobalt/shell/android/java/res/xml/tce_file_paths.xml
             /cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2
+            /cobalt/shell/browser/shell.cc
             /third_party/blink/renderer/core/tce_script.h
             /third_party/blink/renderer/core/dom/document.cc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
