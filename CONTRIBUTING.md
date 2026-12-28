@@ -1,38 +1,4 @@
-# TizenTube Cobalt Enhanced の開発に参加する
-
-このリポジトリでは Android TV 用 APK、起動、JavaScript の読み込み、Android との連携を扱います。広告、再生操作、設定画面、更新通知は [TizenTube Enhanced](https://github.com/naoverse06/TizenTubeEnhanced) の `mods/` が担当します。既存の Android 連携で動く変更は、開発版 APK でローカルの JS を試せます。
-
-## 不具合を報告する
-
-端末の機種、Android とアプリの版、再現手順、期待した動作、実際の動作を添えてください。更新の問題では、正式版と先行版のどちらを選択したか、どの画面で止まったかも役立ちます。ログや画像から個人情報、端末 ID、認証情報は取り除いてください。
-
-## 修正を進める
-
-1. `dev` を基準に目的別の作業ブランチを作り、[開発ガイド](docs/tce/development.md)から変更するファイルとテストを探します。
-2. 変更に応じて以下の検査を行い、APK の変更は[ビルド手順](docs/tce/build.md)を確認します。ビルド、端末での起動、目的の機能の動作を分けて記録してください。
-3. [共通のコミット規約](https://github.com/naoverse06/TizenTubeEnhanced/blob/dev/docs/commits.md)に沿って、件名は `type(scope): Description` の形式で書きます。変更の目的と確認結果をまとめ、生成物、署名鍵、別件の修正は含めません。
-
-両リポジトリとも [`dev`](https://github.com/naoverse06/TizenTubeCobaltEnhanced/tree/dev) で変更をまとめて検証し、確認済みの変更を [`main`](https://github.com/naoverse06/TizenTubeCobaltEnhanced/tree/main) に反映します。開発ブランチの更新だけでアプリが配信されることはありません。
-
-## APK を作り直す前の確認
-
-リポジトリのルートで Python 3.11 以上と Node.js 26.13 以上を使います。[Test pull request](.github/workflows/tce-checks.yml) でも同じ検査を行います。
-
-```sh
-python -B -m unittest discover -s tools/tce -v
-node --test tools/tce/loader.test.mjs
-```
-
-Python は Android のリソースや連携の定義、ビルド保護、配布計画を検査します。Node.js は JS の取得失敗、時間切れ、二重起動への対応を検査します。Java や C++ の変更はビルドと関連する動作確認も必要です。詳しくは[変更箇所とテストの対応](docs/tce/development.md)を参照してください。
-
-[配布用の番号・署名・GitHub Releases](docs/tce/releases.md) は公開準備の手順です。普段の開発やテストで実行する必要はありません。
-
----
-
-<details>
-<summary>本家 Cobalt に変更を提案する場合の原文（英語）</summary>
-
-以下は Cobalt 本家向けの手順です。このフォークへの変更には上記の開発手順を使います。
+> For TizenTube Cobalt Enhanced, target the `dev` branch. The guidelines below apply to upstream Cobalt.
 
 # Contributing guidelines
 
@@ -198,5 +164,3 @@ $ docker compose up --build --no-start linux-x64x11-unittest
 $ PLATFORM=linux-x64x11 CONFIG=devel TARGET=all docker compose run linux-x64x11
 $ PLATFORM=linux-x64x11 CONFIG=devel docker compose run linux-x64x11-unittest
 ```
-
-</details>
