@@ -667,12 +667,15 @@ void Shell::RegisterInjectedJavaScript() {
             };
           }
 
-          // Mark only the startup selector as recent, without choosing an account.
           if (settings?.enableWhoIsWatchingMenu) return;
           const key = 'yt.leanback.default::recurring_actions';
           const record = JSON.parse(localStorage.getItem(key));
-          const selector = record?.data?.data?.['startup-screen-account-selector-with-guest'];
-          if (!selector) return;
+          const actions = record?.data?.data;
+          if (!actions || typeof actions !== 'object' || Array.isArray(actions)) return;
+          // YouTube checks lastFired before the selector has ever been shown.
+          // Mark it recent without counting a visit or choosing an account.
+          const selector = actions['startup-screen-account-selector-with-guest'] ??=
+              { timesFired: 0, dailiesBitSet: 0 };
           selector.lastFired = Date.now();
           localStorage.setItem(key, JSON.stringify(record));
         } catch {

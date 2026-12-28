@@ -45,9 +45,21 @@ test('the TV startup script applies the selector setting before YouTube caches p
     assert.deepEqual(JSON.parse(start(disabled)), expected);
     assert.deepEqual(JSON.parse(start(null, saved, '/tv/')), expected);
     assert.equal(start('{"enableWhoIsWatchingMenu":true}'), saved);
+
+    // After sign-in the guest visit can be old and the account selector still unseen.
+    const firstVisit = { data: { data: {
+        whos_watching_fullscreen_zero_accounts: { timesFired: 1, lastFired: old },
+        'identity-changed': { timesFired: 1, lastFired: old }
+    } } };
+    const before = JSON.stringify(firstVisit);
+    assert.equal(start('{"enableWhoIsWatchingMenu":true}', before), before);
+    firstVisit.data.data[selector] = { timesFired: 0, dailiesBitSet: 0, lastFired: now };
+    assert.deepEqual(JSON.parse(start('{"enableWhoIsWatchingMenu":false}', before)), firstVisit);
+
     assert.equal(start(disabled, saved, '/watch'), saved);
     assert.equal(start(disabled, saved, '/tv', true), saved);
     assert.equal(start(disabled, null), null);
+    assert.equal(start(disabled, '{}'), '{}');
     assert.equal(start(disabled, 'broken'), 'broken');
     assert.equal(start('broken'), saved);
 });
