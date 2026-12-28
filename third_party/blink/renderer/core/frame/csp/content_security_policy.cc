@@ -88,6 +88,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_hasher.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_utf8_adaptor.h"
+#include "third_party/blink/renderer/platform/wtf/text/string_view.h"
 #include "third_party/blink/renderer/platform/wtf/wtf_size_t.h"
 #include "v8/include/v8.h"
 
@@ -113,6 +114,19 @@ bool IsTceRatingRequest(const AtomicString& target) {
     }
   }
   return true;
+}
+
+// Keep the exception limited to AiSList's four data files on the shared host.
+bool IsTceAiListRequest(const AtomicString& target) {
+  constexpr char kPrefix[] =
+      "https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/"
+      "aislist_";
+  if (!target.StartsWith(kPrefix)) {
+    return false;
+  }
+  const StringView name(target, sizeof(kPrefix) - 1);
+  return name == "blocklist.txt" || name == "blocklist_channelids.txt" ||
+         name == "warnlist.txt" || name == "warnlist_channelids.txt";
 }
 
 // Returns true if the given `header_type` should be checked given
@@ -922,12 +936,13 @@ bool ContentSecurityPolicy::AllowFromSource(
 
   CSPCheckResult result = CSPCheckResult::Allowed();
 
-  // Restrict TCE's script, update checks and rating lookups to the TV document.
+  // Restrict TCE's script and service requests to the TV document.
   if (delegate_ && IsTceTvPage(delegate_->Url()) &&
       redirect_status == RedirectStatus::kNoRedirect) {
     const auto& target = url.GetString();
     if (type == CSPDirectiveName::ConnectSrc &&
         (target == kTceScriptUrl || IsTceRatingRequest(target) ||
+         IsTceAiListRequest(target) ||
          target.StartsWith("https://api.github.com/repos/naoverse06/"
                            "TizenTubeCobaltEnhanced/releases?"))) {
       return true;
