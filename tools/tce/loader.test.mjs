@@ -43,6 +43,7 @@ test('the TV startup script applies the selector setting before YouTube caches p
     const expected = JSON.parse(saved);
     expected.data.data[selector].lastFired = now;
     assert.deepEqual(JSON.parse(start(disabled)), expected);
+    assert.deepEqual(JSON.parse(start('{"enableAdBlock":false}')), expected);
     assert.deepEqual(JSON.parse(start(null, saved, '/tv/')), expected);
     assert.equal(start('{"enableWhoIsWatchingMenu":true}'), saved);
 
@@ -96,6 +97,15 @@ test('the first Home response is filtered before the userscript takes over', () 
     for (const { json, original } of [start('{"enableAdBlock":false}'), start(null, '/watch')]) {
         assert.equal(json.parse, original);
     }
+
+    // The userscript can wrap the startup parser before it signals that it has started.
+    const { window, json } = start(null);
+    const startupParse = json.parse;
+    const userscriptParse = text => startupParse(text);
+    json.parse = userscriptParse;
+    window.__tceStarted = true;
+    assert.equal(JSON.stringify(json.parse(input)), input);
+    assert.equal(json.parse, userscriptParse);
 });
 
 function page(version = '1.0.0') {
@@ -125,11 +135,22 @@ function page(version = '1.0.0') {
     return { window, remote, requests, timers, loads: () => loads };
 }
 
+test('Blink waits for the loader to choose Pages before setting the script src', () => {
+    const tvPage = source.lastIndexOf('IsTceTvPage(', loader.index);
+    const runLoader = source.indexOf('->RunScript(domWindow())', loader.index);
+    assert.notEqual(tvPage, -1, 'Expected the TV page check before the loader');
+    assert.notEqual(runLoader, -1, 'Expected Blink to run the TCE loader');
+
+    const setup = source.slice(tvPage, runLoader);
+    assert.match(setup, /setAttribute\(html_names::kDataSrcAttr/);
+    assert.doesNotMatch(setup, /html_names::kSrcAttr/);
+
+    // Preview builds remove data-src while the loader runs.
+    const activation = source.slice(runLoader, source.indexOf('}', runLoader));
+    assert.match(activation, /FastHasAttribute\(html_names::kDataSrcAttr\)[\s\S]*setAttribute\(html_names::kSrcAttr/);
+});
+
 test('preview APKs start only their bundled JS before any Pages request', () => {
-    const setup = source.slice(source.indexOf('// Install the TV script once'), source.indexOf('->RunScript(domWindow());'));
-    assert.ok(setup.includes('html_names::kDataSrcAttr'));
-    assert.ok(!setup.includes('html_names::kSrcAttr'));
-    assert.match(source, /->RunScript\(domWindow\(\)\);[^}]+FastHasAttribute\(html_names::kDataSrcAttr\)[^}]+setAttribute\(html_names::kSrcAttr/);
     for (const version of ['1.0.0-dev.1', '12.34.56-dev.10']) {
         const { remote, requests, timers, loads, window } = page(version);
         assert.equal(remote.dataset.src, undefined);
