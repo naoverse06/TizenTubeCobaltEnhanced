@@ -1038,7 +1038,7 @@ public class BaseStarboardBridge {
   @CalledByNative
   protected boolean installAppFromURL(String url) {
     // TCE exposes only its origin-restricted, verified release installer.
-    if (TceUpdater.PACKAGE_NAME.equals(mAppContext.getPackageName())) return false;
+    if (TceApp.isTce(mAppContext)) return false;
     java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
     android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     executor.execute(() -> {

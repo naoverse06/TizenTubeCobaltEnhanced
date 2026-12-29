@@ -8,13 +8,17 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import prepare_release as release
 import plan_release as planner
+import release_history as records
 import release_worker as worker
 import worker_startup as startup
 
@@ -91,6 +95,27 @@ class ReleaseWorkerTests(unittest.TestCase):
             self.assertEqual([r.run_id for r in worker.pending(since, seen)], [42])
             self.assertEqual(worker.pending(since, seen), [])
 
+    def test_installed_copy_starts_without_the_working_tree(self):
+        tools = Path(__file__).resolve().parent
+        installer = (tools / 'worker_startup.ps1').read_text(encoding='utf-8')
+        files = re.search(r'\$files = @\(([^)]+)\)', installer)[1]
+        with tempfile.TemporaryDirectory() as temp:
+            installed = Path(temp) / 'monitor'
+            installed.mkdir()
+            for name in re.findall(r"'([^']+)'", files):
+                shutil.copyfile(tools / name, installed / name)
+            root = Path(temp) / 'checkout'
+            (root / 'cobalt/android').mkdir(parents=True)
+            (root / 'cobalt/android/BUILD.gn').touch()
+            config = dict(project=str(root), publish=False, installation='test')
+            (installed / 'startup.json').write_text(json.dumps(config), encoding='utf-8')
+            result = subprocess.run(
+                [sys.executable, '-I', '-B', '-X', 'utf8', 'worker_startup.py', '--check'],
+                cwd=installed, capture_output=True, encoding='utf-8', timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('読み取り専用', result.stdout)
+            self.assertFalse((root / 'out').exists())
+
     def test_offline_startup_waits_for_both_workflows_and_allows_removal(self):
         root = Path('work') / 'apk'
         with patch.object(startup.subprocess, 'run') as git:
@@ -122,7 +147,7 @@ class ReleaseWorkerTests(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as temp, patch.object(startup, 'DIRECTORY', Path(temp)),
               ExitStack() as old, ExitStack() as new, ExitStack() as duplicate):
             def acquire(stack, installation):
-                return startup.acquire_monitor(stack, release.exclusive, installation, lambda: True)
+                return startup.acquire_monitor(stack, records.exclusive, installation, lambda: True)
 
             self.assertTrue(acquire(old, 'old'))
             with patch.object(startup.time, 'sleep', side_effect=lambda _: old.close()) as wait:
@@ -131,7 +156,7 @@ class ReleaseWorkerTests(unittest.TestCase):
                 wait.assert_called_once()
             active = iter([True, False])
             with patch.object(startup.time, 'sleep'):
-                self.assertFalse(startup.acquire_monitor(duplicate, release.exclusive, 'removed',
+                self.assertFalse(startup.acquire_monitor(duplicate, records.exclusive, 'removed',
                                                          lambda: next(active)))
 
     def test_wake_during_poll_discards_sleep_requests_and_resets_the_cutoff(self):
@@ -318,7 +343,7 @@ class ReleaseWorkerTests(unittest.TestCase):
     def test_rerun_during_build_stops_before_number_reservation_or_signing(self):
         req = request()
         pair = {abi: Path('unsigned.apk') for _, abi, _ in release.TARGETS}
-        with (tempfile.TemporaryDirectory() as temp, patch.object(release, 'ROOT', Path(temp)),
+        with (tempfile.TemporaryDirectory() as temp, patch.object(release.project, 'apk', Path(temp)),
               patch.object(worker, 'distribution_history', return_value=[]),
               patch.object(worker, 'fetch_inputs'), patch.object(worker, 'show_plan'),
               patch.object(worker, 'local_plan', return_value=dict(version='1.1.0-dev.1', code=1, source=req.source)),
@@ -390,7 +415,7 @@ class ReleaseWorkerTests(unittest.TestCase):
             draft = dict(id=12, body='notes', draft=True, tag_name=plan['tag'], prerelease=preview,
                          target_commitish=APK, assets=[dict(name=n, state='uploaded', size=12,
                                                            digest='sha256:' + 'e' * 64) for n in files])
-            with (tempfile.TemporaryDirectory() as temp, patch.object(release, 'ROOT', Path(temp)),
+            with (tempfile.TemporaryDirectory() as temp, patch.object(release.project, 'apk', Path(temp)),
                   patch.object(worker, 'confirm_request') as check,
                   patch.object(release, 'create_draft', return_value=draft),
                   patch.object(worker, 'api', return_value=dict(draft, assets=[])) as remote,
@@ -400,7 +425,7 @@ class ReleaseWorkerTests(unittest.TestCase):
                   patch.object(worker, 'deploy_pages') as pages):
                 folder = Path(temp) / 'out/tce-distribution/build'
                 folder.mkdir(parents=True)
-                release.write_plan(folder, plan)
+                records.write_plan(folder, plan)
                 (folder / 'notes.md').write_text('notes\n', encoding='utf-8')
                 with self.assertRaises(ValueError):
                     worker.publish(req, folder)
@@ -408,6 +433,11 @@ class ReleaseWorkerTests(unittest.TestCase):
                 receipt.assert_not_called()
                 pages.assert_not_called()
                 sync.assert_not_called()
+                remote.return_value = dict(draft, body='changed while waiting')
+                with self.assertRaisesRegex(ValueError, '下書き'):
+                    worker.publish(req, folder)
+                publish.assert_not_called()
+                receipt.assert_not_called()
                 remote.return_value = draft
                 check.side_effect = [None, release.StaleRequest('disabled')]
                 with self.assertRaises(release.StaleRequest):

@@ -14,13 +14,14 @@ import sys
 import time
 import zipfile
 
-from build_both import ROOT, output
-from plan_release import JS, JS_REPO, REPO, distribution_history, local_plan, show_plan
+from build_both import output, project
+from plan_release import JS_REPO, REPO, local_plan, show_plan
 import prepare_release as release
+from release_history import (distribution_history, exclusive, matches_draft,
+                             matches_release, signed_plan)
 
 
 OWNER = REPO.split('/')[0]
-HISTORY = ROOT / 'out/tce-distribution'
 REPOS = {'apk': REPO, 'js': JS_REPO}
 
 
@@ -111,7 +112,7 @@ def confirm_request(request):
     if request_from_run(request.repo, run) != request:
         raise release.StaleRequest('依頼の取り消しまたは再実行を検出しました。')
     if request.branch == 'main':
-        previous = last_stable(distribution_history(HISTORY))
+        previous = last_stable(distribution_history(project.history))
         for key, repo in REPOS.items():
             sha = request.source[key]
             if api(repo, f'compare/{sha}...dev')['ahead_by'] != 0:
@@ -122,7 +123,7 @@ def confirm_request(request):
 
 
 def fetch_inputs(request):
-    for key, path in [('apk', ROOT), ('js', JS)]:
+    for key, path in [('apk', project.apk), ('js', project.js)]:
         repo, sha = REPOS[key], request.source[key]
         if api(repo, f'commits/{request.branch}')['sha'] != sha:
             raise release.StaleRequest('依頼後にブランチが更新されました。')
@@ -195,9 +196,7 @@ def deploy_pages(plan, folder):
     raise ValueError('Pages の確認が時間内に終わりませんでした。実行結果を確認してください。')
 
 
-def publish(request, folder):
-    path = folder / 'plan.json'
-    plan, _ = release.signed_plan(path)
+def checked_draft(request, plan, folder):
     if (plan.get('request') != request.url or plan['branch'] != request.branch
             or plan['source'] != request.source or plan['js_sha256'] != request.digest):
         raise ValueError('署名記録と依頼が一致しません。')
@@ -207,30 +206,45 @@ def publish(request, folder):
     endpoint = f"releases/{draft['id']}"
     checked = api(REPO, endpoint)
     notes = (folder / 'notes.md').read_text(encoding='utf-8')
-    if (not release.matches_draft(checked, plan)
+    if (not matches_draft(checked, plan)
             or checked['body'].replace('\r\n', '\n').strip() != notes.strip()):
         raise ValueError('下書きが変わりました。公開前に確認してください。')
+    return endpoint
+
+
+def publish_draft(endpoint, plan, path):
     published = json.loads(output('gh', 'api', '--method', 'PATCH', f'repos/{REPO}/{endpoint}',
                                   '-F', 'draft=false', '-f', 'make_latest=' +
                                   ('false' if plan['prerelease'] else 'true')))
-    if published['draft'] is not False or not release.matches_release(published, plan):
+    if published['draft'] is not False or not matches_release(published, plan):
         raise ValueError('公開結果を確認してください。')
     release.record_publication(path)
     print('APK の公開を確認しました。', plan['tag'], flush=True)
-    if request.branch == 'main':
-        try:
-            deploy_pages(plan, folder)
-        except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError):
-            print('APK は公開済みです。Pages の実行結果を確認し、必要なら JS だけ再配信してください。',
-                  file=sys.stderr, flush=True)
-            raise
-        finally:
-            sync_dev(plan['source'])
+
+
+def after_stable_release(plan, folder):
+    try:
+        deploy_pages(plan, folder)
+    except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError):
+        print('APK は公開済みです。Pages の実行結果を確認し、必要なら JS だけ再配信してください。',
+              file=sys.stderr, flush=True)
+        raise
+    finally:
+        sync_dev(plan['source'])
+
+
+def publish(request, folder):
+    path = folder / 'plan.json'
+    plan, _ = signed_plan(path)
+    endpoint = checked_draft(request, plan, folder)
+    publish_draft(endpoint, plan, path)
+    if plan['branch'] == 'main':
+        after_stable_release(plan, folder)
 
 
 def process(request):
     print('依頼を検査します。', request.url, flush=True)
-    previous = distribution_history(HISTORY)
+    previous = distribution_history(project.history)
     if previous and not previous[-1].get('published') and not previous[-1].get('reserved'):
         raise ValueError('署名済みの未確認の版があります。下書きと公開記録を確認してください。')
     try:
@@ -316,8 +330,8 @@ def watch(publish_enabled, *, active=lambda: True):
 
 def monitor(publish_enabled, *, active=lambda: True):
     if publish_enabled:
-        HISTORY.mkdir(parents=True, exist_ok=True)
-        with release.exclusive(HISTORY / '.worker.lock'):
+        project.history.mkdir(parents=True, exist_ok=True)
+        with exclusive(project.history / '.worker.lock'):
             print('配布モードです。署名・アップロード・公開が有効です。', flush=True)
             watch(True, active=active)
     else:

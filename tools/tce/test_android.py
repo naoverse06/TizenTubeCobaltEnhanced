@@ -47,12 +47,13 @@ class AndroidInputs(unittest.TestCase):
 
     def test_updater_targets_the_installed_tce_package(self):
         build = (ROOT / 'cobalt/android/BUILD.gn').read_text(encoding='utf-8')
-        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
+        app = (COAT / 'TceApp.java').read_text(encoding='utf-8')
         self.assertIn('"manifest_package=app.tizentube.cobalt.enhanced"', build)
-        self.assertIn('PACKAGE_NAME = "app.tizentube.cobalt.enhanced"', updater)
+        self.assertIn('PACKAGE_NAME = "app.tizentube.cobalt.enhanced"', app)
         downloader = (COAT / 'TceApkDownloader.java').read_text(encoding='utf-8')
         self.assertIn('https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases/download/v', downloader)
-        for source in ('TceUpdater.java', 'TceApkDownloader.java', 'TceApkVerifier.java'):
+        for source in ('TceApp.java', 'TceAppBridge.java', 'TceUpdater.java',
+                       'TceApkDownloader.java', 'TceApkVerifier.java'):
             self.assertTrue((COAT / source).is_file(), source)
             self.assertIn(f'"apk/app/src/main/java/dev/cobalt/coat/{source}"', build)
 
@@ -67,6 +68,21 @@ class AndroidInputs(unittest.TestCase):
         self.assertEqual([(e.tag, e.get('path')) for e in paths], [('cache-path', 'tce-updates/')])
         legacy = ElementTree.parse(SHELL / 'java/res/xml/file_paths.xml')
         self.assertIsNotNone(legacy.find("files-path[@path='.']"))
+
+    def test_only_tce_registers_the_two_tv_interfaces(self):
+        activity = (COAT / 'CobaltActivity.java').read_text(encoding='utf-8')
+        app_bridge = (COAT / 'TceAppBridge.java').read_text(encoding='utf-8')
+        starboard = (COAT / 'BaseStarboardBridge.java').read_text(encoding='utf-8')
+        self.assertIn('TceAppBridge.create(this)', activity)
+        self.assertIn('mTceBridge.register(javascriptInjector)', activity)
+        self.assertIn('TceApp.isTce(activity)', app_bridge)
+        self.assertIn('TV_ORIGIN = "https://www.youtube.com"', app_bridge)
+        self.assertIn('Collections.singletonList(TV_ORIGIN)', app_bridge)
+        for name in ('TceScript', 'TceUpdater'):
+            self.assertIn(f'"{name}", CobaltJavaScriptInterface.class, TV_ORIGINS', app_bridge)
+        self.assertRegex(app_bridge, r'@CobaltJavaScriptInterface\s+public void load\(\)')
+        self.assertIn('"tce/userScript.js"', app_bridge)
+        self.assertIn('if (TceApp.isTce(mAppContext)) return false;', starboard)
 
     def test_tv_bridge_exports_the_apk_abi_and_update_methods(self):
         bridge = (COAT / 'BaseStarboardBridge.java').read_text(encoding='utf-8')

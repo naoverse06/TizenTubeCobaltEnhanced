@@ -4,7 +4,6 @@
 """Build and verify both TCE APKs. Default: local rehearsal with a disposable key."""
 
 import argparse
-from contextlib import contextmanager
 import json
 import math
 import os
@@ -16,38 +15,16 @@ import sys
 import tempfile
 import zipfile
 
-from build_both import (BUILD, ROOT, SDK, TARGETS, certificate, inspect_apk,
-                        output, sha256, wsl)
-from plan_release import JS, JS_REPO, REPO, distribution_history, local_plan, version_key
+from build_both import (BUILD, SDK, TARGETS, certificate, inspect_apk,
+                        output, project, sha256, wsl)
+from plan_release import JS_REPO, REPO, local_plan
+from release_history import (check_history, check_local_history, distribution_history,
+                             matches_draft, record_verified_release, reserve_numbers,
+                             signed_plan, version_key, write_plan)
 
 
 SIGNER = SDK / 'lib/apksigner.jar'
 RELEASE = BUILD / 'Release'
-
-
-def check_history(releases, version_name, version_code):
-    proposed_version = version_key(version_name)
-    for item in releases:
-        codes = []
-        for asset in item['assets']:
-            match = re.fullmatch(r'TCE-([1-9][0-9]*)-(?:armeabi-v7a|arm64-v8a)\.apk', asset['name'])
-            if match:
-                codes.append(int(match[1]))
-        if codes and version_code <= max(codes):
-            raise ValueError('既存の配布物または下書きより大きい版コードが必要です。')
-
-        # The TV chooses the newest tag before checking for a matching APK.
-        tag = item['tag_name']
-        try:
-            if not tag.startswith('v'):
-                raise ValueError('TCE のタグには v が必要です。')
-            published_version = version_key(tag[1:])
-        except ValueError:
-            if codes:
-                raise
-            continue
-        if proposed_version <= published_version:
-            raise ValueError('既存の配布物または下書きより新しい版が必要です。')
 
 
 def git(path, *args):
@@ -73,7 +50,7 @@ class StaleRequest(ValueError):
 
 def revisions(branch, distribution, *, pinned=None):
     result = {}
-    for key, path, repo in [('apk', ROOT, REPO), ('js', JS, JS_REPO)]:
+    for key, path, repo in [('apk', project.apk, REPO), ('js', project.js, JS_REPO)]:
         rev = git(path, 'rev-parse', 'HEAD')
         if distribution:
             if git(path, 'status', '--porcelain', '--untracked-files=all'):
@@ -92,7 +69,7 @@ def revisions(branch, distribution, *, pinned=None):
 
 def build_pair(version_name, version_code, *, translations=None):
     source = wsl('wslpath -w "$(cat "$HOME/windows-root")"')
-    if not Path(source).samefile(ROOT):
+    if not Path(source).samefile(project.apk):
         raise ValueError('この作業場所は WSL の同期元と異なります。')
     apks_by_abi = {}
     previous = None
@@ -105,9 +82,9 @@ def build_pair(version_name, version_code, *, translations=None):
     for cpu, abi, _ in TARGETS:
         subprocess.run(['wsl.exe', '--distribution', 'CobaltBuild', '--user', 'builder',
                         '--cd', BUILD, '--exec', '/bin/bash', './build-cobalt.sh',
-                        cpu, '--candidate', version_name, str(version_code)], check=True, cwd=ROOT, env=env)
+                        cpu, '--candidate', version_name, str(version_code)], check=True, cwd=project.apk, env=env)
         source_tree = wsl('git -C "$HOME/cobalt/src" rev-parse --verify refs/cobalt-build/last')
-        apk = ROOT / f'out/android-{cpu}_devel/apks/TceUnsigned.apk'
+        apk = project.apk / f'out/android-{cpu}_devel/apks/TceUnsigned.apk'
         js_sha256 = check_package(apk, abi, version_name, version_code)
         if previous and previous != (source_tree, js_sha256):
             raise ValueError('ビルド中に APK または JS のソースが変わりました。')
@@ -166,45 +143,6 @@ def pinned_certificate():
     return (RELEASE / 'certificate.sha256').read_text(encoding='ascii').strip().lower()
 
 
-def check_local_history(version_name, version_code):
-    history = distribution_history(ROOT / 'out/tce-distribution')
-    if history:
-        last = history[-1]
-        if version_key(version_name) <= version_key(last['version']) or version_code <= last['code']:
-            raise ValueError('この PC で確保済みの版と版コードより大きい値が必要です。')
-
-
-def write_plan(directory, plan):
-    # An interrupted final write must leave the reservation readable.
-    temp = directory / 'plan.tmp'
-    with temp.open('w', encoding='utf-8') as file:
-        json.dump(plan, file, indent=2)
-        file.write('\n')
-        file.flush()
-        os.fsync(file.fileno())
-    temp.replace(directory / 'plan.json')
-
-
-@contextmanager
-def exclusive(path):
-    # Closing the file releases the lock even if the process is interrupted.
-    with path.open('a+b') as lock:
-        if os.name == 'nt':
-            import msvcrt
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
-
-
-def reserve_numbers(directory, plan):
-    with exclusive(directory.parent / '.numbers.lock'):
-        check_local_history(plan['version'], plan['code'])
-        write_plan(directory, dict(plan, reserved=True))
-
-
 def preflight_history(version_name, version_code):
     pages = json.loads(output('gh', 'api', '--paginate', '--slurp',
                               f'repos/{REPO}/releases?per_page=100'))
@@ -246,39 +184,6 @@ def create_draft(plan, directory):
     return drafts[0]
 
 
-def matches_draft(draft, plan):
-    return draft['draft'] is True and matches_release(draft, plan)
-
-
-def matches_release(release, plan):
-    assets = release['assets']
-    return (release['tag_name'] == plan['tag'] and release['prerelease'] == plan['prerelease']
-            and release['target_commitish'] == plan['source']['apk']
-            and len(assets) == len(plan['assets']) == 2
-            and all(a['state'] == 'uploaded' for a in assets)
-            and {a['name']: (a['size'], a.get('digest')) for a in assets} ==
-                {name: (a['size'], 'sha256:' + a['sha256']) for name, a in plan['assets'].items()})
-
-
-def signed_plan(path):
-    path = path.resolve(strict=True)
-    root = (ROOT / 'out/tce-distribution').resolve()
-    if path.name != 'plan.json' or path.parent.parent != root:
-        raise ValueError('out/tce-distribution 内の署名済み plan.json を指定してください。')
-    plan = json.loads(path.read_text(encoding='utf-8'))
-    if plan.get('reserved'):
-        raise ValueError('配布署名または検証が未完了です。新しい番号で準備し直してください。')
-    preview = version_key(plan['version'])[3] != math.inf
-    code = plan['code']
-    if (plan['mode'] != 'distribution' or plan['prerelease'] is not preview or
-            plan['branch'] != ('dev' if preview else 'main') or
-            plan['tag'] != 'v' + plan['version'] or type(code) is not int or
-            not 1 <= code <= 2147483647 or
-            set(plan['assets']) != {f'TCE-{code}-{abi}.apk' for _, abi, _ in TARGETS}):
-        raise ValueError('配布記録の版、ブランチ、添付名が一致しません。')
-    return plan, path.parent
-
-
 def reuse_signed(path):
     plan, folder = signed_plan(path)
     history = distribution_history(folder.parent)
@@ -295,11 +200,7 @@ def reuse_signed(path):
 def record_publication(path):
     plan, folder = signed_plan(path)
     remote = json.loads(output('gh', 'api', f"repos/{REPO}/releases/tags/{plan['tag']}"))
-    if (remote['draft'] is not False or not remote.get('published_at')
-            or not matches_release(remote, plan)):
-        raise ValueError('公開済みの Release と両 APK の一致を確認できません。')
-    receipt = dict(plan_sha256=sha256(folder / 'plan.json'), published_at=remote['published_at'])
-    (folder / 'published.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+    record_verified_release(folder, plan, remote)
 
 
 def prepare_plan(path, distribution=False, draft=False):
@@ -312,15 +213,9 @@ def prepare_plan(path, distribution=False, draft=False):
     return prepare(current['version'], current['code'], distribution, draft, candidate=current)
 
 
-def prepare(version_name, version_code, distribution=False, draft=False, *, candidate=None,
-            request=None, before_sign=None):
-    preview = version_key(version_name)[-1] != math.inf
-    if not 1 <= version_code <= 2147483647 or (draft and not distribution):
-        raise ValueError('版コードまたは配布モードが不正です。')
-    branch = 'dev' if preview else 'main'
-    mode = 'distribution' if distribution else 'test'
+def build_verified_pair(version_name, version_code, branch, distribution, candidate, request):
     if distribution:
-        check_local_history(version_name, version_code)
+        check_local_history(project.history, version_name, version_code)
     pinned = None
     if request:
         if not distribution or not candidate or branch != request.branch:
@@ -335,28 +230,19 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
         version_name, version_code, translations=source['js'] if pinned else None)
     if revisions(branch, distribution, pinned=pinned) != source:
         raise ValueError('ビルド中に対象のコミットが変わりました。')
-    if request and (source_tree != git(ROOT, 'rev-parse', source['apk'] + '^{tree}') or
+    if request and (source_tree != git(project.apk, 'rev-parse', source['apk'] + '^{tree}') or
                     js_sha256 != request.digest):
         raise ValueError('Actions で検査したコードと APK のソースまたは同梱 JS が異なります。')
-    if sha256(JS / 'mods/dist/tce-pages/v1/userScript.js') != js_sha256:
+    if sha256(project.js / 'mods/dist/tce-pages/v1/userScript.js') != js_sha256:
         raise ValueError('生成した JS と同梱した JS が異なります。')
     if set(apks_by_abi) != {abi for _, abi, _ in TARGETS}:
         raise ValueError('32・64ビット版の両方が必要です。')
-    if request:
-        if before_sign is None:
-            raise ValueError('署名前に Actions の依頼を再確認してください。')
-        before_sign(request)
-    dest = ROOT / 'out' / ('tce-' + mode)
-    dest.mkdir(parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(prefix=f'{version_name}-{version_code}-', dir=dest))
-    assets = {}
-    plan = dict(
-        mode=mode, tag='v' + version_name, version=version_name, code=version_code,
-        branch=branch, prerelease=preview, source=source, tree=source_tree,
-        js_sha256=js_sha256, assets=assets,
-    )
-    if request:
-        plan['request'] = request.url
+    return apks_by_abi, source, source_tree, js_sha256
+
+
+def sign_pair(directory, plan, apks_by_abi):
+    version_name, version_code = plan['version'], plan['code']
+    distribution = plan['mode'] == 'distribution'
     with tempfile.TemporaryDirectory(prefix='tce-sign-') as temp:
         folder = Path(temp)
         if distribution:
@@ -367,18 +253,50 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
             signer = sign(apk, target, folder, test_credentials, distribution=distribution)
             if plan.setdefault('certificate', signer) != signer:
                 raise ValueError('32・64ビット版で署名者が異なります。')
-            if check_package(target, abi, version_name, version_code) != js_sha256:
+            if check_package(target, abi, version_name, version_code) != plan['js_sha256']:
                 raise ValueError('署名後の APK に同梱した JS が一致しません。')
-            assets[target.name] = {'size': target.stat().st_size, 'sha256': sha256(target)}
+            plan['assets'][target.name] = {'size': target.stat().st_size, 'sha256': sha256(target)}
+
+
+def write_release_record(directory, plan, candidate):
+    version_name, version_code, source = plan['version'], plan['code'], plan['source']
     notes = candidate['notes'] if candidate else (
         f"TCE {version_name} ({version_code})\n\n"
         f"[APK source](https://github.com/{REPO}/tree/{source['apk']}) · "
         f"[JS source](https://github.com/naoverse06/TizenTubeEnhanced/tree/{source['js']})\n")
-    if not distribution:
+    if plan['mode'] == 'test':
         notes = 'Local rehearsal only. Uncommitted changes may be included.\n\n' + notes
     (directory / 'notes.md').write_text(notes, encoding='utf-8')
     write_plan(directory, plan)
-    print('検証済みのローカル出力', directory.relative_to(ROOT), flush=True)
+
+
+def prepare(version_name, version_code, distribution=False, draft=False, *, candidate=None,
+            request=None, before_sign=None):
+    preview = version_key(version_name)[-1] != math.inf
+    if not 1 <= version_code <= 2147483647 or (draft and not distribution):
+        raise ValueError('版コードまたは配布モードが不正です。')
+    branch = 'dev' if preview else 'main'
+    apks, source, tree, digest = build_verified_pair(
+        version_name, version_code, branch, distribution, candidate, request)
+    if request:
+        if before_sign is None:
+            raise ValueError('署名前に Actions の依頼を再確認してください。')
+        before_sign(request)
+
+    dest = project.history if distribution else project.apk / 'out/tce-test'
+    dest.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix=f'{version_name}-{version_code}-', dir=dest))
+    plan = dict(
+        mode='distribution' if distribution else 'test',
+        tag='v' + version_name, version=version_name, code=version_code,
+        branch=branch, prerelease=preview, source=source, tree=tree,
+        js_sha256=digest, assets={},
+    )
+    if request:
+        plan['request'] = request.url
+    sign_pair(directory, plan, apks)
+    write_release_record(directory, plan, candidate)
+    print('検証済みのローカル出力', directory.relative_to(project.apk), flush=True)
     if draft:
         create_draft(plan, directory)
     return directory

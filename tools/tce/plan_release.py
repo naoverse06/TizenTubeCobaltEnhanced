@@ -8,52 +8,17 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 
-from build_both import ROOT, TARGETS, sha256
+from build_both import TARGETS, project
+from release_history import distribution_history, version_key
 
 
-JS = ROOT.parent / 'TizenTube'
 REPO = 'naoverse06/TizenTubeCobaltEnhanced'
 JS_REPO = 'naoverse06/TizenTubeEnhanced'
 INITIAL_VERSION = '1.1.0'
-
-
-def version_key(version):
-    m = re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-dev\.([1-9]\d*))?',
-                     version, re.ASCII)
-    if not m or len(version) > 64 or any(int(v) >= 2**53 for v in m.groups() if v):
-        raise ValueError('版を X.Y.Z または X.Y.Z-dev.N で指定してください。')
-    return tuple(int(v) if v else math.inf for v in m.groups())
-
-
-def distribution_history(folder):
-    # Include interrupted signing attempts as well as completed pairs.
-    history = []
-    for path in folder.glob('*/plan.json'):
-        item = json.loads(path.read_text(encoding='utf-8'))
-        branch = 'main' if version_key(item['version'])[3] == math.inf else 'dev'
-        if (item['mode'] != 'distribution' or item['branch'] != branch or
-                type(item['code']) is not int or not 1 <= item['code'] <= 2147483647 or
-                not all(re.fullmatch('[0-9a-f]{40}', item['source'][repo]) for repo in ('apk', 'js'))):
-            raise ValueError(f'配布履歴を確認してください。{path.parent.name}/plan.json')
-        # Only a separately verified publication advances the release notes.
-        item.pop('published', None)
-        marker = path.with_name('published.json')
-        if marker.exists():
-            receipt = json.loads(marker.read_text(encoding='utf-8'))
-            if item.get('reserved') or receipt['plan_sha256'] != sha256(path) or not receipt['published_at']:
-                raise ValueError('公開記録と配布履歴が一致しません。')
-            item['published'] = True
-        history.append(item)
-    history.sort(key=lambda item: version_key(item['version']))
-    for old, new in zip(history, history[1:]):
-        if old['code'] >= new['code'] or old['version'] == new['version']:
-            raise ValueError('配布履歴内の版または版コードが重複・逆転しています。')
-    return history
 
 
 def next_release(channel, history, bumps, initial_version=INITIAL_VERSION, first_code=1):
@@ -123,9 +88,9 @@ def local_output(*args):
 
 
 def changes_since(repo, since=None, message=None, *, until=None):
-    command = ['node', JS / '.github/tce/changelog.mjs', '--json']
+    command = ['node', project.js / '.github/tce/changelog.mjs', '--json']
     if repo == 'apk':
-        command.extend(['--apk', ROOT])
+        command.extend(['--apk', project.apk])
     if since:
         command.extend(['--since', since])
     if until:
@@ -136,11 +101,11 @@ def changes_since(repo, since=None, message=None, *, until=None):
 
 
 def local_plan(channel, initial_version=INITIAL_VERSION, first_code=1, *, pinned=None):
-    history = distribution_history(ROOT / 'out/tce-distribution')
+    history = distribution_history(project.history)
     eligible = [p for p in history if channel == 'dev' or p['branch'] == 'main']
     base = eligible[-1] if eligible else None
     published = next((p for p in reversed(eligible) if p.get('published')), None)
-    paths = {'apk': ROOT, 'js': JS}
+    paths = {'apk': project.apk, 'js': project.js}
 
     def heads():
         return {repo: local_output('git', '-C', path, 'rev-parse', 'HEAD')
@@ -200,13 +165,13 @@ def main():
     plan = local_plan(args.channel, args.initial_version, args.first_code)
     show_plan(plan)
     if args.save and plan:
-        folder = ROOT / 'out/tce-plans'
+        folder = project.apk / 'out/tce-plans'
         folder.mkdir(parents=True, exist_ok=True)
         dest = Path(tempfile.mkdtemp(prefix=plan['tag'] + '-', dir=folder))
         (dest / 'notes.md').write_text(plan['notes'], encoding='utf-8')
         (dest / 'plan.json').write_text(json.dumps(plan, indent=2, ensure_ascii=False) + '\n',
                                         encoding='utf-8')
-        print('保存先', (dest / 'plan.json').relative_to(ROOT))
+        print('保存先', (dest / 'plan.json').relative_to(project.apk))
 
 
 if __name__ == '__main__':

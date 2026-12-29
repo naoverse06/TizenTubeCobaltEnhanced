@@ -27,21 +27,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
           sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /tools/tce/
-            /cobalt/android/BUILD.gn
-            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/BaseStarboardBridge.java
-            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceApkDownloader.java
-            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceApkVerifier.java
-            /cobalt/android/apk/app/src/main/java/dev/cobalt/coat/TceUpdater.java
-            /cobalt/shell/android/BUILD.gn
-            /cobalt/shell/android/java/res/values*/strings.xml
-            /cobalt/shell/android/java/res/xml/file_paths.xml
-            /cobalt/shell/android/java/res/xml/tce_file_paths.xml
-            /cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2
-            /cobalt/shell/browser/shell.cc
-            /third_party/blink/renderer/core/tce_script.h
-            /third_party/blink/renderer/core/dom/document.cc
+          sparse-checkout: /tools/tce/
+      - name: Include the Android and Blink files used by the TV tests
+        run: git sparse-checkout add --stdin < tools/tce/android-test-inputs.txt
       - name: Check the latest work branch commit
         if: github.event_name == 'push' && github.ref_name != 'main' && github.ref_name != 'dev' && !startsWith(github.ref_name, 'chore/sync-upstream')
         run: |

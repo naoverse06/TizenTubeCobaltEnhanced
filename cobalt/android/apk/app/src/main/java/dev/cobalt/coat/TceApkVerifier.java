@@ -21,7 +21,7 @@ final class TceApkVerifier {
         Build.VERSION.SDK_INT >= 28
             ? PackageManager.GET_SIGNING_CERTIFICATES
             : PackageManager.GET_SIGNATURES;
-    PackageInfo installed = packages.getPackageInfo(TceUpdater.PACKAGE_NAME, flags);
+    PackageInfo installed = packages.getPackageInfo(TceApp.PACKAGE_NAME, flags);
     PackageInfo update = packages.getPackageArchiveInfo(apk.getPath(), flags);
     verifyIdentity(installed, update, version, code);
     verifyNativeLibrary(apk, abi);
@@ -30,7 +30,7 @@ final class TceApkVerifier {
   static void verifyIdentity(PackageInfo installed, PackageInfo update, String version, int code)
       throws IOException {
     if (update == null) throw new UpdateFailure("unreadable APK");
-    if (!TceUpdater.PACKAGE_NAME.equals(update.packageName)) {
+    if (!TceApp.PACKAGE_NAME.equals(update.packageName)) {
       throw new UpdateFailure("wrong application ID");
     }
     if (!version.equals(update.versionName)) throw new UpdateFailure("version name mismatch");

@@ -21,7 +21,7 @@ class GuardedBuild(unittest.TestCase):
             old = root / 'out/android-arm_devel/apks/Cobalt.apk'
             old.parent.mkdir(parents=True)
             old.write_bytes(b'old')
-            with (patch.object(build_both, 'ROOT', root),
+            with (patch.object(build_both.project, 'apk', root),
                   patch.object(build_both, 'BUILD', root),
                   patch.object(subprocess, 'check_output', return_value=temp) as output,
                   patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(78, 'guard')) as run):

@@ -140,7 +140,7 @@ public class TceUpdaterTest {
 
   private static PackageInfo app(int code, int signer) {
     PackageInfo info = new PackageInfo();
-    info.packageName = TceUpdater.PACKAGE_NAME;
+    info.packageName = TceApp.PACKAGE_NAME;
     info.setLongVersionCode(code);
     info.versionName = "1.2.3";
     info.signingInfo = new SigningInfo();

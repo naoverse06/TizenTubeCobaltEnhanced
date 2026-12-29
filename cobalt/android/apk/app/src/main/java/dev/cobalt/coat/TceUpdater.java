@@ -21,7 +21,6 @@ import java.util.function.Consumer;
 /** Downloads only signed updates of the installed TCE app, never a caller-supplied URL. */
 public final class TceUpdater {
   private static final String TAG = "TceUpdater";
-  static final String PACKAGE_NAME = "app.tizentube.cobalt.enhanced";
   private static TceUpdater instance;
 
   // Only these messages are safe to log. Network exceptions can contain signed URLs.
@@ -86,7 +85,7 @@ public final class TceUpdater {
   @CobaltJavaScriptInterface
   public int getVersionCode() {
     try {
-      return context.getPackageManager().getPackageInfo(PACKAGE_NAME, 0).versionCode;
+      return context.getPackageManager().getPackageInfo(TceApp.PACKAGE_NAME, 0).versionCode;
     } catch (PackageManager.NameNotFoundException e) {
       return 0;
     }
@@ -96,7 +95,7 @@ public final class TceUpdater {
   public boolean download(String version, int code, String sha256) {
     String abi = CobaltBuildInfo.APK_ABI;
     int installed = getVersionCode();
-    if (!PACKAGE_NAME.equals(context.getPackageName())
+    if (!TceApp.isTce(context)
         || installed <= 0
         || code <= installed
         || !validRequest(version, abi, sha256)
@@ -132,7 +131,7 @@ public final class TceUpdater {
   private void openInstaller(Activity activity, File apk) {
     try {
       if (!apk.isFile()) throw new IllegalStateException("Update cache cleared");
-      Uri uri = FileProvider.getUriForFile(context, PACKAGE_NAME + ".fileprovider", apk);
+      Uri uri = FileProvider.getUriForFile(context, TceApp.UPDATE_AUTHORITY, apk);
       Intent intent = new Intent(Intent.ACTION_VIEW)
           .setDataAndType(uri, "application/vnd.android.package-archive")
           .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

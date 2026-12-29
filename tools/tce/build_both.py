@@ -4,6 +4,7 @@
 """Run this PC's two guarded Cobalt *development* builds in order."""
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -13,7 +14,22 @@ import sys
 import zipfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
+@dataclass
+class Project:
+    """Use the checkout selected at startup for both tools and release records."""
+
+    apk: Path
+
+    @property
+    def js(self):
+        return self.apk.parent / 'TizenTube'
+
+    @property
+    def history(self):
+        return self.apk / 'out/tce-distribution'
+
+
+project = Project(Path(__file__).resolve().parents[2])
 LOCAL = Path.home() / 'AppData/Local'
 BUILD = LOCAL / 'TizenTubeCobalt'
 SDK = LOCAL / 'Android/Sdk/build-tools/36.0.0'
@@ -69,14 +85,14 @@ def verify(apk, abi):
     if not is_debug:
         raise ValueError('開発署名を確認できません。')
     version, digest = inspect_apk(apk, abi, debug=True)
-    print(f'{abi}  {apk.relative_to(ROOT)}  SHA-256 {sha256(apk)}', flush=True)
+    print(f'{abi}  {apk.relative_to(project.apk)}  SHA-256 {sha256(apk)}', flush=True)
     return version, signer, digest
 
 
 def check_pair(verify_only):
     if not verify_only:
         source = wsl('wslpath -w "$(cat "$HOME/windows-root")"')
-        if not Path(source).samefile(ROOT):
+        if not Path(source).samefile(project.apk):
             raise ValueError('この作業場所は WSL の同期元と異なります。')
         for _, _, launcher in TARGETS:
             if not (BUILD / launcher).is_file():
@@ -88,9 +104,9 @@ def check_pair(verify_only):
         if not verify_only:
             print(f'{abi} の差分ビルドを開始します。', flush=True)
             # Exit 78 is a safety stop. Never verify an old APK after a failed build.
-            subprocess.run([BUILD / launcher, '--no-pause'], check=True, cwd=ROOT)
+            subprocess.run([BUILD / launcher, '--no-pause'], check=True, cwd=project.apk)
             tree = wsl('git -C "$HOME/cobalt/src" rev-parse --verify refs/cobalt-build/last')
-        apk = ROOT / f'out/android-{cpu}_devel/apks/Cobalt.apk'
+        apk = project.apk / f'out/android-{cpu}_devel/apks/Cobalt.apk'
         metadata = verify(apk, abi)
         if first is None:
             first = tree, metadata

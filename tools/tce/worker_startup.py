@@ -59,10 +59,12 @@ def run(check=False):
         raise ValueError('監視の設定を確認してください。')
 
     # Load only the installed tool snapshot, even if a different branch is open.
-    sys.path.append(str(DIRECTORY))
-    import build_both
-    build_both.ROOT = root
+    sys.path.insert(0, str(DIRECTORY))
+    from build_both import project
+    from release_history import exclusive
     import release_worker
+
+    project.apk = root
 
     def active():
         return CONFIG.exists() and CONFIG.read_bytes() == raw
@@ -72,7 +74,7 @@ def run(check=False):
         print('準備済み' if configured(root) else 'GitHub 反映待ち')
         return
     with ExitStack() as stack:
-        if not acquire_monitor(stack, release_worker.release.exclusive, settings['installation'], active):
+        if not acquire_monitor(stack, exclusive, settings['installation'], active):
             return
         if not configured(root):
             print('両リポジトリの Release ワークフローが反映されるまで PC 内で待機します。')

@@ -7,20 +7,25 @@ import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createContext, Script } from 'node:vm';
 
-// Exercise Blink's actual inline JavaScript without compiling the browser.
+// Run the same loader JS that GRIT packages for Blink.
 const core = new URL('../../third_party/blink/renderer/core/', import.meta.url);
-const source = await readFile(new URL('dom/document.cc', core), 'utf8');
-const loader = [...source.matchAll(/R"JS\(([\s\S]*?)\)JS"/g)].find(m => m[1].includes('tce-userscript'));
-assert.ok(loader, 'Expected the TCE loader in Document::ImplicitClose');
-const script = new Script(loader[1]);
+const source = await readFile(new URL('tce/tce_script_loader.cc', core), 'utf8');
+const loader = await readFile(new URL('tce/script_loader.js', core), 'utf8');
+const script = new Script(loader);
 const header = await readFile(new URL('tce_script.h', core), 'utf8');
 const url = header.match(/kTceScriptUrl\[\]\s*=\s*"([^"]+)"/)?.[1];
 assert.equal(url, 'https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js');
 
-const shell = await readFile(new URL('../../cobalt/shell/browser/shell.cc', import.meta.url), 'utf8');
-const startup = shell.match(/AddDocumentStartJavaScript\(\s*uR"JS\(([\s\S]*?)\)JS",\s*\{"https:\/\/www\.youtube\.com"\}/);
-assert.ok(startup, 'Expected a document-start script restricted to YouTube');
-const startupScript = new Script(startup[1]);
+const shellRoot = new URL('../../cobalt/shell/', import.meta.url);
+const startupScript = new Script(await readFile(new URL('embedded_resources/tce/startup.js', shellRoot), 'utf8'));
+
+test('the TV startup script is embedded separately and registered only for YouTube', async () => {
+    const build = await readFile(new URL('BUILD.gn', shellRoot), 'utf8');
+    assert.match(build, /":embed_tce_startup"/);
+    assert.match(build, /action\("embed_tce_startup"\)[^}]*"embedded_resources\/tce\/startup\.js"/);
+    const shell = await readFile(new URL('browser/shell.cc', shellRoot), 'utf8');
+    assert.match(shell, /AddDocumentStartJavaScript\(\s*base::UTF8ToUTF16\(base::as_string_view\(TceStartup::startup_js\)\),\s*\{"https:\/\/www\.youtube\.com"\}\)/);
+});
 
 test('the TV startup script applies the selector setting before YouTube caches past visits', () => {
     const storageKey = 'yt.leanback.default::recurring_actions';
@@ -135,13 +140,24 @@ function page(version = '1.0.0') {
     return { window, remote, requests, timers, loads: () => loads };
 }
 
-test('Blink waits for the loader to choose Pages before setting the script src', () => {
-    const tvPage = source.lastIndexOf('IsTceTvPage(', loader.index);
-    const runLoader = source.indexOf('->RunScript(domWindow())', loader.index);
+test('Blink registers the loader before detaching the parser and activates Pages only after selection', async () => {
+    const document = await readFile(new URL('dom/document.cc', core), 'utf8');
+    const resources = await readFile(new URL('../../public/blink_resources.grd', core), 'utf8');
+    const sources = await readFile(new URL('tce/build.gni', core), 'utf8');
+    assert.match(document, /void Document::ImplicitClose\(\)[^}]*InstallTceScript\(\*this\);[^}]*DetachParser\(\)/);
+    assert.match(sources, /"tce_script_loader\.cc"/);
+    assert.match(resources, /name="IDR_TCE_SCRIPT_LOADER_JS" file="\.\.\/renderer\/core\/tce\/script_loader\.js"/);
+    assert.ok(source.includes('UncompressResourceAsASCIIString(IDR_TCE_SCRIPT_LOADER_JS)'));
+    assert.doesNotMatch(loader, /[^\x00-\x7f]/);
+
+    const tvPage = source.indexOf('IsTceTvPage(');
+    const runLoader = source.indexOf('->RunScript(document.domWindow())');
     assert.notEqual(tvPage, -1, 'Expected the TV page check before the loader');
     assert.notEqual(runLoader, -1, 'Expected Blink to run the TCE loader');
 
     const setup = source.slice(tvPage, runLoader);
+    assert.match(source.slice(0, tvPage), /IsA<HTMLDocument>\(document\)[\s\S]*IsMainFrame\(\)/);
+    assert.match(setup, /document\.getElementById\(script_id\)/);
     assert.match(setup, /setAttribute\(html_names::kDataSrcAttr/);
     assert.doesNotMatch(setup, /html_names::kSrcAttr/);
 

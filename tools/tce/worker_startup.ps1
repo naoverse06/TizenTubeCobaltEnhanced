@@ -19,7 +19,7 @@ $config = Join-Path $directory 'startup.json'
 $launcher = Join-Path $directory 'worker_startup.py'
 $link = Join-Path $startup 'TizenTube Cobalt Enhanced - Release monitor.lnk'
 $files = @('worker_startup.py', 'release_worker.py', 'build_both.py',
-           'plan_release.py', 'prepare_release.py', 'sign_distribution.ps1')
+           'plan_release.py', 'release_history.py', 'prepare_release.py', 'sign_distribution.ps1')
 $arguments = '-I -B "' + $launcher + '"'
 $shell = New-Object -ComObject WScript.Shell
 $registered = Test-Path -LiteralPath $link
@@ -73,7 +73,9 @@ if (!$registered) { Write-Output 'Startup not registered.'; return }
 $shortcut = $shell.CreateShortcut($link)
 $settings = Get-Content -Raw -Encoding UTF8 -LiteralPath $config | ConvertFrom-Json
 $changed = foreach ($name in $files) {
-    if ((Get-FileHash -LiteralPath (Join-Path $directory $name)).Hash -ne
+    $installed = Join-Path $directory $name
+    if (!(Test-Path -LiteralPath $installed -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $installed).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name)).Hash) { $name }
 }
 [pscustomobject]@{

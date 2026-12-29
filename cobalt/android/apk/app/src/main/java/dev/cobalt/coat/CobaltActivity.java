@@ -52,7 +52,6 @@ import dev.cobalt.shell.Shell;
 import dev.cobalt.shell.ShellManager;
 import dev.cobalt.shell.ShellManagerJni;
 import dev.cobalt.shell.StartupGuard;
-import dev.cobalt.util.AssetLoader;
 import dev.cobalt.util.DisplayUtil;
 import dev.cobalt.util.JavaSwitches;
 import dev.cobalt.util.Log;
@@ -130,7 +129,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   private static final AtomicInteger sRetryCount = new AtomicInteger(0);
 
   private String mStartDeepLink;
-  private TceUpdater mTceUpdater;
+  private TceAppBridge mTceBridge;
 
   private Object mBackInvokedCallback;
 
@@ -495,9 +494,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
-    if (TceUpdater.PACKAGE_NAME.equals(getPackageName())) {
-      mTceUpdater = TceUpdater.getInstance(this);
-    }
+    mTceBridge = TceAppBridge.create(this);
     startDIALServers();
     
     setupStartupGuard();
@@ -551,13 +548,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
     JavascriptInjector javascriptInjector = JavascriptInjector.fromWebContents(webContents);
 
     javascriptInjector.setAllowInspection(true);
-    if (mTceUpdater != null) {
-      List<String> tvOrigins = Collections.singletonList("https://www.youtube.com");
-      javascriptInjector.addPossiblyUnsafeInterface(
-          new BundledScript(), "TceScript", CobaltJavaScriptInterface.class, tvOrigins);
-      javascriptInjector.addPossiblyUnsafeInterface(
-          mTceUpdater, "TceUpdater", CobaltJavaScriptInterface.class, tvOrigins);
-    }
+    if (mTceBridge != null) mTceBridge.register(javascriptInjector);
     for (CobaltJavaScriptAndroidObject javascriptAndroidObject : mJavaScriptAndroidObjectList) {
       Log.d(
           TAG,
@@ -567,20 +558,6 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
           javascriptAndroidObject.getJavaScriptInterfaceName(),
           CobaltJavaScriptInterface.class,
           /* originAllowlist= */ new ArrayList<String>());
-    }
-  }
-
-  /** Offers the fixed APK resource only. The WebContents may navigate during the asset read. */
-  public final class BundledScript {
-    @CobaltJavaScriptInterface
-    public void load() {
-      String source = AssetLoader.loadJavaScriptFromAssets(getApplicationContext(), "tce/userScript.js");
-      evaluateJavaScript(
-          "if (location.origin === 'https://www.youtube.com' && "
-              + "(location.pathname === '/tv' || location.pathname === '/tv/') && "
-              + "window.__tceFallback && !window.__tceStarted) {\n"
-              + source
-              + "\n}");
     }
   }
 
@@ -667,7 +644,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
 
   @Override
   protected void onPause() {
-    if (mTceUpdater != null) mTceUpdater.onPause(this);
+    if (mTceBridge != null) mTceBridge.updater.onPause(this);
     mPhysicalBackKeyPressed = false;
     if (useStarboardLifeCycle()) {
       AppEventBridge.handleBlurEvent(System.nanoTime() / 1000L);
@@ -750,13 +727,13 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
       CobaltContentBrowserClient.dispatchFocus();
     }
     StartupGuard.getInstance().setStartupMilestone(StartupGuard.ACTIVITY_ON_DESTROY);
-    if (mTceUpdater != null) mTceUpdater.onResume(this);
+    if (mTceBridge != null) mTceBridge.updater.onResume(this);
   }
 
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus && mTceUpdater != null) mTceUpdater.onWindowFocusGained(this);
+    if (hasFocus && mTceBridge != null) mTceBridge.updater.onWindowFocusGained(this);
   }
 
   @Override
