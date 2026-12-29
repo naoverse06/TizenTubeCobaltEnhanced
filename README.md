@@ -35,3 +35,7 @@ Cobalt is a lightweight, cross-platform application container and runtime for HT
 1. Once available, download the Enhanced APK for your device from Releases.
 2. Sideload or install the app on your device (using a file manager, ADB, or platform-specific method).
 3. Open the app and enjoy an enhanced streaming experience!
+
+## Translations
+
+[![Crowdin](https://img.shields.io/badge/Crowdin-1B263B?style=for-the-badge&logo=crowdin&logoColor=white)](https://ja.crowdin.com/project/tizentube-cobalt-enhanced)
