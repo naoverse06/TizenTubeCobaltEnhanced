@@ -84,16 +84,24 @@ test('the first Home response is filtered before the userscript takes over', () 
 
     const ad = { adSlotRenderer: {} };
     const video = { tileRenderer: { contentId: 'regular' } };
-    const shelf = items => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
-    const home = contents => JSON.stringify({ contents: { tvBrowseRenderer: { content: {
-        tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents } } }
+    const shelf = (items, selectedIndex) => ({ shelfRenderer: { content: { horizontalListRenderer: { items, selectedIndex } } } });
+    const home = (contents, selectedIndex) => JSON.stringify({ contents: { tvBrowseRenderer: { content: {
+        tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents, selectedIndex } } }
     } } } });
     const input = home([ad, shelf([video, ad, ad]), ad]);
     for (const settings of [null, '{"enableWhoIsWatchingMenu":true,"reloadHomeOnStartup":false}']) {
         const { window, json, original } = start(settings);
         assert.equal(JSON.stringify(json.parse(input)), home([shelf([video])]));
-        const more = items => JSON.stringify({ continuationContents: { horizontalListContinuation: { items } } });
+        const other = { tileRenderer: { contentId: 'other' } };
+        const selected = home([ad, shelf([ad, video, other], 1), shelf([other])], 1);
+        assert.equal(JSON.stringify(json.parse(selected)), home([shelf([video, other], 0), shelf([other])], 0));
+        const more = (items, selectedIndex) => JSON.stringify({ continuationContents: {
+            horizontalListContinuation: { items, selectedIndex }
+        } });
         assert.equal(JSON.stringify(json.parse(more([ad, ad, video]))), more([video]));
+        const nextPage = { continuationItemRenderer: {} };
+        assert.equal(JSON.stringify(json.parse(more([video, ad, other, nextPage], 2))), more([video, other, nextPage], 1));
+        assert.equal(JSON.stringify(json.parse(more([video, ad, nextPage], 1))), more([video, nextPage], 0));
         assert.equal(json.parse('{"n":1}', (key, value) => key === 'n' ? 2 : value).n, 2);
         window.__tceStarted = true;
         assert.equal(JSON.stringify(json.parse(input)), input);

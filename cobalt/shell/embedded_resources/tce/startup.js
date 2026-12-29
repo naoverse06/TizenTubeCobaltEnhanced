@@ -11,10 +11,22 @@
 
   function filterHomeAdsUntilUserscriptStarts() {
     const originalParse = JSON.parse;
-    const isNotAd = item => !item?.adSlotRenderer;
+    function removeAds(list, key) {
+      const items = list?.[key];
+      if (!Array.isArray(items)) return;
+      const filtered = items.filter(item => !item?.adSlotRenderer);
+      if (filtered.length === items.length) return;
+      list[key] = filtered;
 
-    function removeRowAds(row) {
-      if (Array.isArray(row?.items)) row.items = row.items.filter(isNotAd);
+      // The same index can point to a different video after the first Home response is filtered.
+      const { selectedIndex } = list;
+      if (!Number.isInteger(selectedIndex)) return;
+      const index = filtered.indexOf(items[selectedIndex]);
+      if (index >= 0 && !filtered[index]?.continuationItemRenderer) {
+        list.selectedIndex = index;
+      } else if (selectedIndex >= filtered.length || filtered[selectedIndex]?.continuationItemRenderer) {
+        list.selectedIndex = 0;
+      }
     }
 
     JSON.parse = function parseStartupResponse() {
@@ -30,12 +42,12 @@
           response?.contents?.sectionListRenderer ??
           response?.continuationContents?.sectionListContinuation;
       if (Array.isArray(sections?.contents)) {
-        sections.contents = sections.contents.filter(isNotAd);
+        removeAds(sections, 'contents');
         for (const entry of sections.contents) {
-          removeRowAds(entry?.shelfRenderer?.content?.horizontalListRenderer);
+          removeAds(entry?.shelfRenderer?.content?.horizontalListRenderer, 'items');
         }
       }
-      removeRowAds(response?.continuationContents?.horizontalListContinuation);
+      removeAds(response?.continuationContents?.horizontalListContinuation, 'items');
       return response;
     };
   }
