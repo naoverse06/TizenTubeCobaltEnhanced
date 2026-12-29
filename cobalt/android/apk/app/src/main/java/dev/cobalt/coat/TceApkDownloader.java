@@ -15,7 +15,10 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
 
-/** Returns a verified release asset, reusing a cancelled download when it still matches. */
+/**
+ * Returns a verified APK. After a cancelled installation, the cached APK is reused only if it
+ * passes verification again.
+ */
 final class TceApkDownloader {
   private static final String RELEASES =
       "https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases/download/v";
