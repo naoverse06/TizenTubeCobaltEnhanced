@@ -48,8 +48,8 @@ test('the TV startup script applies the selector setting before YouTube caches p
     const expected = JSON.parse(saved);
     expected.data.data[selector].lastFired = now;
     assert.deepEqual(JSON.parse(start(disabled)), expected);
-    assert.deepEqual(JSON.parse(start('{"enableAdBlock":false}')), expected);
-    assert.deepEqual(JSON.parse(start(null, saved, '/tv/')), expected);
+    assert.equal(start('{"enableAdBlock":false}'), saved);
+    assert.equal(start(null, saved, '/tv/'), saved);
     assert.equal(start('{"enableWhoIsWatchingMenu":true}'), saved);
 
     // After sign-in the guest visit can be old and the account selector still unseen.
@@ -58,6 +58,7 @@ test('the TV startup script applies the selector setting before YouTube caches p
         'identity-changed': { timesFired: 1, lastFired: old }
     } } };
     const before = JSON.stringify(firstVisit);
+    assert.equal(start(null, before), before);
     assert.equal(start('{"enableWhoIsWatchingMenu":true}', before), before);
     firstVisit.data.data[selector] = { timesFired: 0, dailiesBitSet: 0, lastFired: now };
     assert.deepEqual(JSON.parse(start('{"enableWhoIsWatchingMenu":false}', before)), firstVisit);
@@ -68,6 +69,28 @@ test('the TV startup script applies the selector setting before YouTube caches p
     assert.equal(start(disabled, '{}'), '{}');
     assert.equal(start(disabled, 'broken'), 'broken');
     assert.equal(start('broken'), saved);
+});
+
+test('repeated startup skips keep the real visit for restoring the default profile selection', () => {
+    const visits = 'yt.leanback.default::recurring_actions';
+    const backup = 'tce-profile-overrides';
+    const selector = 'startup-screen-account-selector-with-guest';
+    const record = time => JSON.stringify({ data: { data: { [selector]: { timesFired: 2, lastFired: time } } } });
+    const storage = new Map([['ytaf-configuration', '{"enableWhoIsWatchingMenu":false}'], [visits, record(10)]]);
+    const localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) };
+    function start(now) {
+        const window = {};
+        window.top = window;
+        startupScript.runInNewContext({ window, location: { pathname: '/tv' }, localStorage, Date: { now: () => now } });
+        return JSON.parse(storage.get(backup))[selector];
+    }
+    assert.deepEqual(start(20), { original: 10, created: false, applied: 20 });
+    assert.deepEqual(start(30), { original: 10, created: false, applied: 30 });
+    storage.set(visits, record(40));
+    assert.deepEqual(start(50), { original: 40, created: false, applied: 50 });
+    storage.set(visits, '{"data":{"data":{}}}');
+    assert.deepEqual(start(60), { created: true, applied: 60 });
+    assert.deepEqual(start(70), { created: true, applied: 70 });
 });
 
 test('the first Home response is filtered before the userscript takes over', () => {

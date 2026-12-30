@@ -4,7 +4,7 @@
   try {
     const settings = JSON.parse(localStorage.getItem('ytaf-configuration'));
     if (settings?.enableAdBlock !== false) filterHomeAdsUntilUserscriptStarts();
-    if (!settings?.enableWhoIsWatchingMenu) skipStartupProfileSelector();
+    if (settings?.enableWhoIsWatchingMenu === false) skipStartupProfileSelector();
   } catch {
     // Missing or unreadable preferences must not block startup.
   }
@@ -60,9 +60,19 @@
 
     // YouTube checks lastFired before the selector has ever been shown.
     // Mark it recent without counting a visit or choosing an account.
-    const selector = actions['startup-screen-account-selector-with-guest'] ??=
-        { timesFired: 0, dailiesBitSet: 0 };
-    selector.lastFired = Date.now();
+    const id = 'startup-screen-account-selector-with-guest';
+    const selector = actions[id];
+    const now = Date.now();
+    // Keep the original visit across restarts so the settings screen can undo our override.
+    const backupKey = 'tce-profile-overrides';
+    const backup = JSON.parse(localStorage.getItem(backupKey) || '{}');
+    if (!backup[id] || backup[id].applied !== selector?.lastFired) {
+      backup[id] = { original: selector?.lastFired, created: !selector };
+    }
+    backup[id].applied = now;
+    localStorage.setItem(backupKey, JSON.stringify(backup));
+    actions[id] ??= { timesFired: 0, dailiesBitSet: 0 };
+    actions[id].lastFired = now;
     localStorage.setItem(key, JSON.stringify(record));
   }
 })();
