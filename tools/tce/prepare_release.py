@@ -25,6 +25,7 @@ from release_history import (check_history, check_local_history, distribution_hi
 
 SIGNER = SDK / 'lib/apksigner.jar'
 RELEASE = BUILD / 'Release'
+JS_REVISION = 'tools/tce/js-revision.txt'
 
 
 def git(path, *args):
@@ -39,6 +40,12 @@ def check_build_inputs(key, path, local, remote):
     changes = git(path, 'diff', '--no-ext-diff', '--no-renames', '--ignore-submodules=none',
                   '--name-status', local, remote, '--')
     for change in changes.splitlines():
+        # The monitor records the JS revision on dev without changing the build PC's checkout.
+        if key == 'apk' and change in ('A\t' + JS_REVISION, 'M\t' + JS_REVISION):
+            entry = git(path, 'ls-tree', remote, '--', JS_REVISION)
+            if entry.startswith('100644 blob ') and re.fullmatch(
+                    '[0-9a-f]{40}', git(path, 'show', remote + ':' + JS_REVISION)):
+                continue
         if key != 'js' or not re.fullmatch(
                 r'M\tmods/translations/resources/(?!en\.json$)[A-Za-z0-9-]+\.json', change):
             raise ValueError(f'{key} のコードが依頼と異なります。確認したコードに手元をそろえてください。')
@@ -48,17 +55,18 @@ class StaleRequest(ValueError):
     """A previously checked build request has been superseded."""
 
 
-def revisions(branch, distribution, *, pinned=None):
+def revisions(branch, distribution, *, pinned=None, pending_js=False):
     result = {}
     for key, path, repo in [('apk', project.apk, REPO), ('js', project.js, JS_REPO)]:
         rev = git(path, 'rev-parse', 'HEAD')
         if distribution:
             if git(path, 'status', '--porcelain', '--untracked-files=all'):
                 raise ValueError(f'{key} に未コミットの変更があります。')
-            remote = output('gh', 'api', f'repos/{repo}/commits/{branch}', '--jq', '.sha')
+            ref = 'dev' if pending_js and key == 'js' else branch
+            remote = output('gh', 'api', f'repos/{repo}/commits/{ref}', '--jq', '.sha')
             if pinned is not None:
                 if remote != pinned[key] or not re.fullmatch('[0-9a-f]{40}', remote):
-                    raise StaleRequest(f'{key} の {branch} が依頼後に変わりました。')
+                    raise StaleRequest(f'{key} の {ref} が依頼後に変わりました。')
                 check_build_inputs(key, path, rev, remote)
                 rev = remote
             elif rev != remote:
@@ -230,7 +238,9 @@ def build_verified_pair(version_name, version_code, branch, distribution, candid
         version_name, version_code, translations=source['js'] if pinned else None)
     if revisions(branch, distribution, pinned=pinned) != source:
         raise ValueError('ビルド中に対象のコミットが変わりました。')
-    if request and (source_tree != git(project.apk, 'rev-parse', source['apk'] + '^{tree}') or
+    # revisions() checked the local tree against the request before and after the build.
+    # WSL must have built exactly that local tree, including its copy of the pin if present.
+    if request and (source_tree != git(project.apk, 'rev-parse', 'HEAD^{tree}') or
                     js_sha256 != request.digest):
         raise ValueError('Actions で検査したコードと APK のソースまたは同梱 JS が異なります。')
     if sha256(project.js / 'mods/dist/tce-pages/v1/userScript.js') != js_sha256:

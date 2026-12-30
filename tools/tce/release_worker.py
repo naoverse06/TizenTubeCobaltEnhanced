@@ -4,6 +4,7 @@
 """Pick up TCE Release requests without registering this PC as a public runner."""
 
 import argparse
+import base64
 import ctypes
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -45,13 +46,13 @@ def api(repo, path):
 
 def eligible(repo, run):
     branch = run['head_branch']
-    return (repo in REPOS.values() and run['repository']['full_name'] == repo
+    return (repo == REPO and run['repository']['full_name'] == repo
             and (run.get('head_repository') or {}).get('full_name') == repo
             and run['path'] == '.github/workflows/release.yml'
             and (run.get('actor') or {}).get('login') == OWNER
             and (run.get('triggering_actor') or {}).get('login') == OWNER
             and run['status'] == 'completed' and run['conclusion'] == 'success'
-            and ((repo == REPO and branch == 'dev' and run['event'] == 'workflow_dispatch')
+            and ((branch == 'dev' and run['event'] == 'workflow_dispatch')
                  or (branch == 'main' and run['event'] == 'push')))
 
 
@@ -68,21 +69,51 @@ def request_from_run(repo, run):
     if items['total_count'] != len(items['artifacts']) or len(names) > 1:
         raise ValueError('この実行のビルド依頼を一つに特定できません。')
     if not names:
-        return None  # No request when the other dev PR has not merged yet.
+        return None
     match = re.fullmatch(prefix + r'([a-f0-9]{40})-([a-f0-9]{40})-([a-f0-9]{64})', names[0])
     if not match:
         raise ValueError('ビルド依頼の形式が一致しません。')
     apk, js, digest = match.groups()
-    if run['head_sha'] != (apk if repo == REPO else js):
+    if run['head_sha'] != apk:
         raise ValueError('依頼と実行元のコミットが一致しません。')
     return Request(repo, run_id, attempt, run['head_branch'], dict(apk=apk, js=js), digest)
 
 
 def require_enabled():
-    # A reusable workflow sees only the calling repository's variables.
+    # The APK workflow cannot read repository variables from the JS repository.
     for repo in REPOS.values():
         if api(repo, 'actions/variables/TCE_RELEASE_ENABLED')['value'] != 'true':
             raise release.StaleRequest(f'{repo} の配布が無効です。')
+
+
+def sync_js_revision(*, active=lambda: True):
+    """Give JS-only changes an APK dev commit for the existing draft PR workflow."""
+    # Older dev branches do not carry this file. Never create it on their behalf.
+    directory, filename = release.JS_REVISION.rsplit('/', 1)
+    files = api(REPO, f'contents/{directory}?ref=dev')
+    marker = next((entry for entry in files if entry['name'] == filename), None)
+    if not marker or marker['type'] != 'file':
+        return
+    old = base64.b64decode(api(REPO, 'git/blobs/' + marker['sha'])['content'])
+    sha = api(JS_REPO, 'commits/dev')['sha']
+    if not re.fullmatch(rb'[0-9a-f]{40}\n?', old) or not re.fullmatch('[0-9a-f]{40}', sha):
+        raise ValueError('JS のコミット ID が不正です。')
+    if old.strip() == sha.encode('ascii') or api(REPO, 'actions/variables/TCE_DRAFT_PRS')['value'] != 'true':
+        return
+    try:
+        require_enabled()
+    except release.StaleRequest:
+        return
+    # Updating APK dev while a manual preview is testing would invalidate its source.
+    runs = api(REPO, 'actions/workflows/release.yml/runs?per_page=20')['workflow_runs']
+    if any(run['status'] != 'completed' for run in runs) or not active():
+        return
+    # Contents checks the old blob and preserves any intervening APK work.
+    content = base64.b64encode((sha + '\n').encode('ascii')).decode('ascii')
+    output('gh', 'api', '--method', 'PUT', f'repos/{REPO}/contents/{release.JS_REVISION}',
+           '-f', 'branch=dev', '-f', 'sha=' + marker['sha'], '-f', 'content=' + content,
+           '-f', 'message=chore(release): Pin JavaScript ' + sha)
+    print('APK の dev に JS のコミットを記録しました。', sha, flush=True)
 
 
 def last_stable(history):
@@ -107,35 +138,64 @@ def check_merges(repo, sha, previous):
         sha = parents[0]['sha']
 
 
-def confirm_request(request):
+def confirm_request(request, *, pending_js=False):
     run = api(request.repo, f'actions/runs/{request.run_id}')
     if request_from_run(request.repo, run) != request:
         raise release.StaleRequest('依頼の取り消しまたは再実行を検出しました。')
     if request.branch == 'main':
         previous = last_stable(distribution_history(project.history))
-        for key, repo in REPOS.items():
-            sha = request.source[key]
-            if api(repo, f'compare/{sha}...dev')['ahead_by'] != 0:
-                raise release.StaleRequest('未反映の dev の変更があります。両方のマージを確認してください。')
-            check_merges(repo, sha, previous.get(key))
-    release.revisions(request.branch, True, pinned=request.source)
+        apk = request.source['apk']
+        if api(REPO, f'compare/{apk}...dev')['ahead_by'] != 0:
+            raise release.StaleRequest('マージ後に APK の dev が更新されました。')
+        check_merges(REPO, apk, previous.get('apk'))
+        if api(JS_REPO, 'commits/dev')['sha'] != request.source['js']:
+            raise release.StaleRequest('検査後に JS の dev が更新されました。')
+    if pending_js:
+        release.revisions('main', True, pinned=request.source, pending_js=True)
+    else:
+        release.revisions(request.branch, True, pinned=request.source)
     require_enabled()
 
 
 def fetch_inputs(request):
     for key, path in [('apk', project.apk), ('js', project.js)]:
         repo, sha = REPOS[key], request.source[key]
-        if api(repo, f'commits/{request.branch}')['sha'] != sha:
+        branch = request.branch if key == 'apk' else 'dev'
+        if api(repo, f'commits/{branch}')['sha'] != sha:
             raise release.StaleRequest('依頼後にブランチが更新されました。')
         # Obtain the history and translation blobs only. Keep HEAD, index,
         # tracking branches and all working files untouched.
         if release.git(path, 'rev-parse', 'HEAD') != sha:
             release.git(path, 'fetch', '--no-tags', '--no-recurse-submodules',
                         '--no-write-fetch-head', f'https://github.com/{repo}.git', sha)
+    if request.branch == 'main':
+        pinned = release.git(project.apk, 'show', request.source['apk'] + ':' + release.JS_REVISION)
+        if pinned != request.source['js']:
+            raise release.StaleRequest('APK の PR に記録された JS と検査した JS が異なります。')
+
+
+def fast_forward(repo, branch, sha):
+    ref = json.loads(output('gh', 'api', '--method', 'PATCH', f'repos/{repo}/git/refs/heads/{branch}',
+                            '-f', 'sha=' + sha, '-F', 'force=false'))
+    if ref['object']['sha'] != sha:
+        raise ValueError(f'{repo} の {branch} の更新結果が一致しません。')
+
+
+def promote_js(request):
+    """Move main only to the exact JS revision tested with this APK merge."""
+    sha = request.source['js']
+    current = api(JS_REPO, 'commits/main')['sha']
+    if current == sha:
+        return
+    if api(JS_REPO, f'compare/{current}...{sha}')['status'] != 'ahead':
+        raise release.StaleRequest('JS の main を履歴を保ったまま更新できません。')
+    confirm_request(request, pending_js=True)
+    fast_forward(JS_REPO, 'main', sha)
+    print('検査済みの JS を main に反映しました。', sha, flush=True)
 
 
 def sync_dev(source):
-    """Advance dev only to the published main commits, never overwrite new work."""
+    """Advance dev to the verified main commits without overwriting new work."""
     require_enabled()
     updates = []
     for key, repo in REPOS.items():
@@ -150,11 +210,8 @@ def sync_dev(source):
             raise ValueError(f'{repo} の dev に別の変更があります。手元で履歴を確認してください。')
         updates.append((repo, sha))
     for repo, sha in updates:
-        ref = json.loads(output('gh', 'api', '--method', 'PATCH', f'repos/{repo}/git/refs/heads/dev',
-                                '-f', 'sha=' + sha, '-F', 'force=false'))
-        if ref['object']['sha'] != sha:
-            raise ValueError(f'{repo} の dev 同期結果が一致しません。')
-        print('公開済みの main に dev を同期しました。', repo, flush=True)
+        fast_forward(repo, 'dev', sha)
+        print('検査済みの main に dev を同期しました。', repo, flush=True)
 
 
 def deploy_pages(plan, folder):
@@ -249,14 +306,19 @@ def process(request):
         raise ValueError('署名済みの未確認の版があります。下書きと公開記録を確認してください。')
     try:
         fetch_inputs(request)
+        published = request.branch == 'main' and request.source == last_stable(previous)
+        if request.branch == 'main' and not published:
+            promote_js(request)
         confirm_request(request)
-        if request.branch == 'main' and request.source == last_stable(previous):
-            # A second merge notification or a retry may arrive after publication.
+        if published:
+            # A retry may arrive after publication.
             sync_dev(request.source)
             return
         plan = local_plan(request.branch, pinned=request.source)
         show_plan(plan)
         if not plan:
+            if request.branch == 'main':
+                sync_dev(request.source)
             return
         folder = release.prepare(plan['version'], plan['code'], distribution=True,
                                  candidate=plan, request=request, before_sign=confirm_request)
@@ -270,17 +332,15 @@ def process(request):
 def pending(since, seen):
     waiting = []
     scanned = set()
-    for repo in REPOS.values():
-        pages = api(repo, 'actions/workflows/release.yml/runs?status=success&per_page=20')
-        for run in pages['workflow_runs']:
-            key = (repo, run['id'], run['run_attempt'])
-            if key in seen or datetime.fromisoformat(run['run_started_at']) < since:
-                continue
-            request = request_from_run(repo, run)
-            scanned.add(key)
-            if request:
-                waiting.append((run['run_started_at'], request))
-    # Don't lose a request from the first repo if the second API call failed.
+    pages = api(REPO, 'actions/workflows/release.yml/runs?status=success&per_page=20')
+    for run in pages['workflow_runs']:
+        key = (run['id'], run['run_attempt'])
+        if key in seen or datetime.fromisoformat(run['run_started_at']) < since:
+            continue
+        request = request_from_run(REPO, run)
+        scanned.add(key)
+        if request:
+            waiting.append((run['run_started_at'], request))
     seen.update(scanned)
     return [request for _, request in sorted(waiting, key=lambda item: item[0])]
 
@@ -315,6 +375,11 @@ def watch(publish_enabled, *, active=lambda: True):
             print('依頼一覧の取得に失敗しました。5 分後に再確認します。', flush=True)
             time.sleep(300)
             continue
+        if publish_enabled and not requests and active() and last_wake() == wake:
+            try:
+                sync_js_revision(active=active)
+            except (ValueError, subprocess.CalledProcessError) as error:
+                print('JS のコミット ID を記録できませんでした。', error, flush=True)
         for request in requests:
             if not active():
                 return

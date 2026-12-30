@@ -19,10 +19,10 @@ CONFIG = DIRECTORY / 'startup.json'
 
 def configured(root):
     # No network access while the workflows only exist in the working tree.
-    for repo in (root, root.parent / 'TizenTube'):
+    for repo, workflow in [(root, 'release'), (root.parent / 'TizenTube', 'tce-pages')]:
         for branch in ('main', 'dev'):
             if subprocess.run(['git', '-C', repo, 'cat-file', '-e',
-                               f'refs/remotes/origin/{branch}:.github/workflows/release.yml'],
+                               f'refs/remotes/origin/{branch}:.github/workflows/{workflow}.yml'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
                 return False
     return True
@@ -77,7 +77,7 @@ def run(check=False):
         if not acquire_monitor(stack, exclusive, settings['installation'], active):
             return
         if not configured(root):
-            print('両リポジトリの Release ワークフローが反映されるまで PC 内で待機します。')
+            print('APK の Release と JS の Pages 配信が反映されるまで PC 内で待機します。')
             while active() and not configured(root):
                 time.sleep(60)
         if active():
