@@ -33,7 +33,6 @@ import android.hardware.input.InputManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
-import android.provider.Settings;
 import android.util.Rational;
 import android.view.Surface;
 import android.view.Display;
@@ -1093,11 +1092,6 @@ public class BaseStarboardBridge {
       Log.e(TAG, "Failed to get package info", e);
       return "unknown";
     }
-  }
-
-  @CalledByNative
-  protected String getBrandAndModel() {
-    return Settings.Global.getString(mAppContext.getContentResolver(), "device_name");
   }
 
   @CalledByNative

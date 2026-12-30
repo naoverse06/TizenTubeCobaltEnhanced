@@ -15,6 +15,13 @@ COAT = ROOT / 'cobalt/android/apk/app/src/main/java/dev/cobalt/coat'
 
 
 class AndroidInputs(unittest.TestCase):
+    def test_tv_app_requests_audio_but_not_camera_or_location(self):
+        manifest = (SHELL / 'shell_apk/AndroidManifest.xml.jinja2').read_text(encoding='utf-8')
+        permissions = set(re.findall(
+            r'<uses-permission\b[^>]*\bandroid:name="android\.permission\.(\w+)"', manifest))
+        self.assertIn('RECORD_AUDIO', permissions)
+        self.assertFalse(permissions & {'CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'})
+
     def test_translations_and_resource_registration(self):
         res = SHELL / 'java/res'
         build = (SHELL / 'BUILD.gn').read_text(encoding='utf-8')
