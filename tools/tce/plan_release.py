@@ -24,9 +24,9 @@ INITIAL_VERSION = '1.1.0'
 def next_release(channel, history, bumps, initial_version=INITIAL_VERSION, first_code=1):
     initial = version_key(initial_version)
     if channel not in ('main', 'dev') or initial[3] != math.inf:
-        raise ValueError('対象は main または dev、初版は X.Y.Z を指定してください。')
+        raise ValueError('Choose main or dev and specify the initial version as X.Y.Z.')
     if type(first_code) is not int or not 1 <= first_code <= 2147483647:
-        raise ValueError('初回の版コードが範囲外です。')
+        raise ValueError('The initial version code is out of range.')
     priority = [None, 'patch', 'minor', 'major']
     bump = max(bumps, key=priority.index)
     if not bump:
@@ -54,7 +54,7 @@ def next_release(channel, history, bumps, initial_version=INITIAL_VERSION, first
         version += f'-dev.{sequence}'
     code = max((item['code'] for item in history), default=first_code - 1) + 1
     if not 1 <= code <= 2147483647 or (latest and version_key(version) <= latest):
-        raise ValueError('既存の配布物より新しい版と有効な版コードが必要です。')
+        raise ValueError('A new release needs a higher version and a valid version code.')
     return version, code
 
 
@@ -127,13 +127,13 @@ def local_plan(channel, initial_version=INITIAL_VERSION, first_code=1, *, pinned
             since = published['source'][repo] if published else None
             changes[repo]['notes'] = changes_since(repo, since, **tip)['notes']
     if local != heads():
-        raise ValueError('計算中に対象のコミットが変わりました。')
+        raise ValueError('The target commits changed while calculating the release.')
     return candidate(channel, history, source, changes, initial_version, first_code)
 
 
 def show_plan(plan):
     if not plan:
-        print('新しい版の対象になるコミットはありません。未コミットの変更は計算に含めません。')
+        print('No commits require a new release. Uncommitted changes are excluded.')
         return
     print(plan['branch'], plan['tag'], 'versionCode', plan['code'])
     print(*plan['files'], sep='\n')
@@ -143,16 +143,16 @@ def show_plan(plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--channel', choices=('main', 'dev'), help='両リポジトリの現在の HEAD を対象に計算')
-    mode.add_argument('--demo', action='store_true', help='サンプルで先行版から正式版まで試算')
+    mode.add_argument('--channel', choices=('main', 'dev'), help='Use HEAD from both repositories.')
+    mode.add_argument('--demo', action='store_true', help='Simulate a prerelease and a stable release.')
     parser.add_argument('--initial-version', default=INITIAL_VERSION)
     parser.add_argument('--first-code', type=int, default=1)
-    parser.add_argument('--save', action='store_true', help='候補を out/tce-plans に保存')
+    parser.add_argument('--save', action='store_true', help='Save the candidate under out/tce-plans.')
     args = parser.parse_args()
     if args.demo:
         if args.save:
-            parser.error('サンプルはビルド用に保存できません。')
-        print('シミュレーション専用の架空の変更です。')
+            parser.error('Demo plans cannot be saved for a build.')
+        print('This simulation uses sample changes.')
         changes = {'js': changes_since('js', message='feat(tv): Add subtitle settings'),
                    'apk': changes_since('apk', message='fix(tv): Restore playback')}
         example = []
@@ -161,7 +161,7 @@ def main():
             show_plan(plan)
             example.append(plan)
         return
-    print('PC上のコミットと配布用の記録から試算します。ビルドや送信は行いません。')
+    print('Previewing local commits and release history. Nothing will be built or uploaded.')
     plan = local_plan(args.channel, args.initial_version, args.first_code)
     show_plan(plan)
     if args.save and plan:
@@ -171,13 +171,13 @@ def main():
         (dest / 'notes.md').write_text(plan['notes'], encoding='utf-8')
         (dest / 'plan.json').write_text(json.dumps(plan, indent=2, ensure_ascii=False) + '\n',
                                         encoding='utf-8')
-        print('保存先', (dest / 'plan.json').relative_to(project.apk))
+        print('Saved to', (dest / 'plan.json').relative_to(project.apk))
 
 
 if __name__ == '__main__':
     try:
         main()
     except subprocess.CalledProcessError:
-        sys.exit('履歴を取得できません。両方のコミット、依存関係、配布版との前後関係を確認してください。')
+        sys.exit('Could not read the history. Check both repositories, dependencies and previous releases.')
     except (OSError, ValueError, TypeError, KeyError) as error:
-        sys.exit(f'計算を停止しました。{error}')
+        sys.exit(f'Release planning stopped. {error}')

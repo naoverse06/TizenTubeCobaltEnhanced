@@ -47,7 +47,7 @@ class ReleasePreparation(unittest.TestCase):
             path, = root.glob('*/plan.json')
             self.assertEqual(len(list(path.parent.glob('*.apk'))), 1)
             for operation in (release.reuse_signed, release.record_publication):
-                with self.assertRaisesRegex(ValueError, '未完了'):
+                with self.assertRaisesRegex(ValueError, 'incomplete'):
                     operation(path)
             for version, code in [('1.0.0', 42), ('1.0.1', 41)]:
                 with self.assertRaises(ValueError):
@@ -124,7 +124,7 @@ class ReleasePreparation(unittest.TestCase):
               patch.object(release, 'build_pair', side_effect=build),
               patch.object(release, 'sha256', return_value='js'),
               patch.object(release, 'sign') as sign):
-            with self.assertRaisesRegex(ValueError, '確保済み'):
+            with self.assertRaisesRegex(ValueError, 'reserved'):
                 release.prepare('1.0.0', 41, distribution=True)
             sign.assert_not_called()
             reservation, = records.distribution_history(release.project.history)
@@ -144,7 +144,7 @@ class ReleasePreparation(unittest.TestCase):
               patch.object(release, 'check_package', return_value='js')):
             folder = Path(temp) / 'build'
             folder.mkdir()
-            with self.assertRaisesRegex(ValueError, '署名者'):
+            with self.assertRaisesRegex(ValueError, 'signers'):
                 release.sign_pair(folder, plan, pair)
             reservation, = records.distribution_history(folder.parent)
             self.assertTrue(reservation['reserved'])

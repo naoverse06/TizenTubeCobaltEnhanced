@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +16,7 @@ import dev.cobalt.coat.javabridge.CobaltJavaScriptInterface;
 import dev.cobalt.util.Log;
 import java.io.File;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -93,6 +95,12 @@ public final class TceUpdater {
 
   @CobaltJavaScriptInterface
   public boolean download(String version, int code, String sha256) {
+    // Older scripts do not supply the TV language. Keep the Android locale for those requests.
+    return downloadWithLanguage(version, code, sha256, null);
+  }
+
+  @CobaltJavaScriptInterface
+  public boolean downloadWithLanguage(String version, int code, String sha256, String language) {
     String abi = CobaltBuildInfo.APK_ABI;
     int installed = getVersionCode();
     if (!TceApp.isTce(context)
@@ -102,7 +110,7 @@ public final class TceUpdater {
         || !busy.compareAndSet(false, true)) {
       return false;
     }
-    new Thread(() -> runDownload(version, code, abi, sha256), "TCE update").start();
+    new Thread(() -> runDownload(version, code, abi, sha256, language), "TCE update").start();
     return true;
   }
 
@@ -115,20 +123,34 @@ public final class TceUpdater {
         && sha256.matches("[a-f0-9]{64}");
   }
 
-  private void runDownload(String version, int code, String abi, String sha256) {
+  // Limit the locale override to this request. Installation may resume in a different Activity.
+  private void showError(int message, String language) {
+    Context localized = context;
+    if (language != null && language.length() <= 64) {
+      Locale locale = Locale.forLanguageTag(language);
+      if (!locale.getLanguage().isEmpty()) {
+        Configuration override = new Configuration();
+        override.setLocale(locale);
+        localized = context.createConfigurationContext(override);
+      }
+    }
+    Toast.makeText(context, localized.getText(message), Toast.LENGTH_LONG).show();
+  }
+
+  private void runDownload(String version, int code, String abi, String sha256, String language) {
     try {
       File apk = TceApkDownloader.getVerifiedApk(context, version, code, abi, sha256);
-      main.post(() -> installWhenResumed(activity -> openInstaller(activity, apk)));
+      main.post(() -> installWhenResumed(activity -> openInstaller(activity, apk, language)));
     } catch (Exception e) {
       Log.w(TAG, "Update failed (%s)", failureReason(e));
       main.post(() -> {
         busy.set(false);
-        Toast.makeText(context, R.string.tce_update_download_failed, Toast.LENGTH_LONG).show();
+        showError(R.string.tce_update_download_failed, language);
       });
     }
   }
 
-  private void openInstaller(Activity activity, File apk) {
+  private void openInstaller(Activity activity, File apk, String language) {
     try {
       if (!apk.isFile()) throw new IllegalStateException("Update cache cleared");
       Uri uri = FileProvider.getUriForFile(context, TceApp.UPDATE_AUTHORITY, apk);
@@ -138,7 +160,7 @@ public final class TceUpdater {
       activity.startActivity(intent);
     } catch (RuntimeException e) {
       Log.w(TAG, "Cannot open installer (%s)", failureReason(e));
-      Toast.makeText(context, R.string.tce_update_install_failed, Toast.LENGTH_LONG).show();
+      showError(R.string.tce_update_install_failed, language);
     } finally {
       busy.set(false);
     }

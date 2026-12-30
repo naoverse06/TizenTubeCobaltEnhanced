@@ -91,4 +91,7 @@ class AndroidInputs(unittest.TestCase):
         self.assertRegex(bridge, r'getArchitecture\(\)\s*\{\s*return CobaltBuildInfo\.APK_ABI;')
         self.assertIn('CobaltBuildInfo.APK_ABI', updater)
         self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public int getVersionCode\(\)')
-        self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public boolean download\(')
+        self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public boolean download\('
+                         r'String version, int code, String sha256\)')
+        self.assertRegex(updater, r'@CobaltJavaScriptInterface\s+public boolean downloadWithLanguage\('
+                         r'\s*String version, int code, String sha256, String language\)')

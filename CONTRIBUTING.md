@@ -1,5 +1,3 @@
-> For TizenTube Cobalt Enhanced, target the `dev` branch. The guidelines below apply to upstream Cobalt.
-
 # Contributing guidelines
 
 ## Pull Request Checklist

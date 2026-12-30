@@ -115,7 +115,7 @@ class ReleaseWorkerTests(unittest.TestCase):
                 [sys.executable, '-I', '-B', '-X', 'utf8', 'worker_startup.py', '--check'],
                 cwd=installed, capture_output=True, encoding='utf-8', timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('読み取り専用', result.stdout)
+            self.assertIn('Read-only', result.stdout)
             self.assertFalse((root / 'out').exists())
 
     def test_offline_startup_requires_apk_release_and_js_pages_only(self):
@@ -612,7 +612,7 @@ class ReleaseWorkerTests(unittest.TestCase):
                 pages.assert_not_called()
                 sync.assert_not_called()
                 remote.return_value = dict(draft, body='changed while waiting')
-                with self.assertRaisesRegex(ValueError, '下書き'):
+                with self.assertRaisesRegex(ValueError, 'draft'):
                     worker.publish(req, folder)
                 publish.assert_not_called()
                 receipt.assert_not_called()

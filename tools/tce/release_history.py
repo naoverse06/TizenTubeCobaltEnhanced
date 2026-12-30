@@ -16,7 +16,7 @@ def version_key(version):
     m = re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-dev\.([1-9]\d*))?',
                      version, re.ASCII)
     if not m or len(version) > 64 or any(int(v) >= 2**53 for v in m.groups() if v):
-        raise ValueError('版を X.Y.Z または X.Y.Z-dev.N で指定してください。')
+        raise ValueError('Specify a version in X.Y.Z or X.Y.Z-dev.N format.')
     return tuple(int(v) if v else math.inf for v in m.groups())
 
 
@@ -29,20 +29,20 @@ def distribution_history(folder):
         if (item['mode'] != 'distribution' or item['branch'] != branch or
                 type(item['code']) is not int or not 1 <= item['code'] <= 2147483647 or
                 not all(re.fullmatch('[0-9a-f]{40}', item['source'][repo]) for repo in ('apk', 'js'))):
-            raise ValueError(f'配布履歴を確認してください。{path.parent.name}/plan.json')
+            raise ValueError(f'Check the release record in {path.parent.name}/plan.json.')
         # Only a separately verified publication advances the release notes.
         item.pop('published', None)
         marker = path.with_name('published.json')
         if marker.exists():
             receipt = json.loads(marker.read_text(encoding='utf-8'))
             if item.get('reserved') or receipt['plan_sha256'] != sha256(path) or not receipt['published_at']:
-                raise ValueError('公開記録と配布履歴が一致しません。')
+                raise ValueError('The publication receipt does not match the release history.')
             item['published'] = True
         history.append(item)
     history.sort(key=lambda item: version_key(item['version']))
     for old, new in zip(history, history[1:]):
         if old['code'] >= new['code'] or old['version'] == new['version']:
-            raise ValueError('配布履歴内の版または版コードが重複・逆転しています。')
+            raise ValueError('Release versions and version codes must increase without duplicates.')
     return history
 
 
@@ -55,20 +55,20 @@ def check_history(releases, version_name, version_code):
             if match:
                 codes.append(int(match[1]))
         if codes and version_code <= max(codes):
-            raise ValueError('既存の配布物または下書きより大きい版コードが必要です。')
+            raise ValueError('Use a version code higher than every existing release or draft.')
 
         # The TV chooses the newest tag before checking for a matching APK.
         tag = item['tag_name']
         try:
             if not tag.startswith('v'):
-                raise ValueError('TCE のタグには v が必要です。')
+                raise ValueError('TCE release tags must start with v.')
             published_version = version_key(tag[1:])
         except ValueError:
             if codes:
                 raise
             continue
         if proposed_version <= published_version:
-            raise ValueError('既存の配布物または下書きより新しい版が必要です。')
+            raise ValueError('Use a version newer than all existing releases and drafts.')
 
 
 def check_local_history(folder, version_name, version_code):
@@ -76,7 +76,7 @@ def check_local_history(folder, version_name, version_code):
     if history:
         last = history[-1]
         if version_key(version_name) <= version_key(last['version']) or version_code <= last['code']:
-            raise ValueError('この PC で確保済みの版と版コードより大きい値が必要です。')
+            raise ValueError('Use a version and version code higher than those reserved on this PC.')
 
 
 def write_plan(directory, plan):
@@ -114,10 +114,10 @@ def signed_plan(path):
     path = path.resolve(strict=True)
     root = project.history.resolve()
     if path.name != 'plan.json' or path.parent.parent != root:
-        raise ValueError('out/tce-distribution 内の署名済み plan.json を指定してください。')
+        raise ValueError('Specify a signed plan.json under out/tce-distribution.')
     plan = json.loads(path.read_text(encoding='utf-8'))
     if plan.get('reserved'):
-        raise ValueError('配布署名または検証が未完了です。新しい番号で準備し直してください。')
+        raise ValueError('Signing or verification is incomplete. Prepare a release with a new number.')
     preview = version_key(plan['version'])[3] != math.inf
     code = plan['code']
     if (plan['mode'] != 'distribution' or plan['prerelease'] is not preview or
@@ -125,7 +125,7 @@ def signed_plan(path):
             plan['tag'] != 'v' + plan['version'] or type(code) is not int or
             not 1 <= code <= 2147483647 or
             set(plan['assets']) != {f'TCE-{code}-{abi}.apk' for _, abi, _ in TARGETS}):
-        raise ValueError('配布記録の版、ブランチ、添付名が一致しません。')
+        raise ValueError('The version, branch or asset names in the release record do not match.')
     return plan, path.parent
 
 
@@ -146,6 +146,6 @@ def matches_release(release, plan):
 def record_verified_release(folder, plan, remote):
     if (remote['draft'] is not False or not remote.get('published_at')
             or not matches_release(remote, plan)):
-        raise ValueError('公開済みの Release と両 APK の一致を確認できません。')
+        raise ValueError('Could not verify the published release and both APKs.')
     receipt = dict(plan_sha256=sha256(folder / 'plan.json'), published_at=remote['published_at'])
     (folder / 'published.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')

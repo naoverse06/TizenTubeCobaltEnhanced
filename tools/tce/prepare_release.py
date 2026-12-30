@@ -48,7 +48,7 @@ def check_build_inputs(key, path, local, remote):
                 continue
         if key != 'js' or not re.fullmatch(
                 r'M\tmods/translations/resources/(?!en\.json$)[A-Za-z0-9-]+\.json', change):
-            raise ValueError(f'{key} のコードが依頼と異なります。確認したコードに手元をそろえてください。')
+            raise ValueError(f'Local {key} sources differ. Check out the requested commit.')
 
 
 class StaleRequest(ValueError):
@@ -61,16 +61,16 @@ def revisions(branch, distribution, *, pinned=None, pending_js=False):
         rev = git(path, 'rev-parse', 'HEAD')
         if distribution:
             if git(path, 'status', '--porcelain', '--untracked-files=all'):
-                raise ValueError(f'{key} に未コミットの変更があります。')
+                raise ValueError(f'The {key} repository has uncommitted changes.')
             ref = 'dev' if pending_js and key == 'js' else branch
             remote = output('gh', 'api', f'repos/{repo}/commits/{ref}', '--jq', '.sha')
             if pinned is not None:
                 if remote != pinned[key] or not re.fullmatch('[0-9a-f]{40}', remote):
-                    raise StaleRequest(f'{key} の {ref} が依頼後に変わりました。')
+                    raise StaleRequest(f'The {key} branch {ref} changed after the request.')
                 check_build_inputs(key, path, rev, remote)
                 rev = remote
             elif rev != remote:
-                raise ValueError(f'{key} の HEAD が GitHub の {branch} と異なります。')
+                raise ValueError(f'Local HEAD for {key} does not match {branch} on GitHub.')
         result[key] = rev
     return result
 
@@ -78,7 +78,7 @@ def revisions(branch, distribution, *, pinned=None, pending_js=False):
 def build_pair(version_name, version_code, *, translations=None):
     source = wsl('wslpath -w "$(cat "$HOME/windows-root")"')
     if not Path(source).samefile(project.apk):
-        raise ValueError('この作業場所は WSL の同期元と異なります。')
+        raise ValueError('This checkout does not match the WSL sync source.')
     apks_by_abi = {}
     previous = None
     env = os.environ.copy()
@@ -95,7 +95,7 @@ def build_pair(version_name, version_code, *, translations=None):
         apk = project.apk / f'out/android-{cpu}_devel/apks/TceUnsigned.apk'
         js_sha256 = check_package(apk, abi, version_name, version_code)
         if previous and previous != (source_tree, js_sha256):
-            raise ValueError('ビルド中に APK または JS のソースが変わりました。')
+            raise ValueError('The APK or JavaScript source changed during the build.')
         previous = source_tree, js_sha256
         apks_by_abi[abi] = apk
     return apks_by_abi, source_tree, js_sha256
@@ -103,12 +103,12 @@ def build_pair(version_name, version_code, *, translations=None):
 
 def check_package(apk, abi, version_name, version_code):
     if not 0 < apk.stat().st_size <= 512 * 1024 * 1024:
-        raise ValueError('APK のサイズが更新処理の範囲外です。')
+        raise ValueError('The APK must be nonempty and no larger than 512 MiB.')
     metadata, js_sha256 = inspect_apk(apk, abi, debug=False)
     xml = output(SDK / 'aapt2.exe', 'dump', 'xmltree', apk, '--file', 'AndroidManifest.xml')
     if metadata != (str(version_code), version_name) or any(
             key in xml for key in ('android:debuggable', 'E: profileable', 'EnablePerfettoSystemTracing')):
-        raise ValueError('APK の版または開発者用設定を確認してください。')
+        raise ValueError('Check the APK version and developer settings.')
     return js_sha256
 
 
@@ -125,9 +125,9 @@ def test_key(folder):
 
 def sign(apk, target, folder, test_credentials, *, distribution=False):
     if distribution and test_credentials is not None:
-        raise ValueError('配布署名にはテスト鍵を指定できません。')
+        raise ValueError('A release build cannot use a test key.')
     if not distribution and not test_credentials:
-        raise ValueError('テスト署名には一時鍵が必要です。')
+        raise ValueError('Test signing requires a temporary key.')
 
     aligned = folder / 'aligned.apk'
     subprocess.run([SDK / 'zipalign.exe', '-P', '16', '-f', '4', apk, aligned], check=True)
@@ -143,7 +143,7 @@ def sign(apk, target, folder, test_credentials, *, distribution=False):
     subprocess.run([SDK / 'zipalign.exe', '-c', '-P', '16', '4', target], check=True)
     signer, debug = certificate(target)
     if debug or (distribution and signer != pinned_certificate()):
-        raise ValueError('署名が一致しません。')
+        raise ValueError('The APK has an unexpected signing certificate.')
     return signer
 
 
@@ -162,22 +162,22 @@ def preflight_history(version_name, version_code):
         refs.append('refs/tags/v' + stable)
     tags = output('git', 'ls-remote', '--refs', f'https://github.com/{REPO}.git', *refs)
     if tags:
-        raise ValueError('先行版または正式版のタグがすでに存在します。' + tags.splitlines()[0].split()[-1])
+        raise ValueError('Release tag already exists at ' + tags.splitlines()[0].split()[-1])
 
 
 def create_draft(plan, directory):
     if plan['mode'] != 'distribution' or plan['certificate'] != pinned_certificate():
-        raise ValueError('テスト署名では下書きを作成できません。')
+        raise ValueError('A draft requires the release signing key.')
     pinned = plan['source'] if plan.get('request') else None
     if revisions(plan['branch'], True, pinned=pinned) != plan['source']:
-        raise ValueError('配布対象のコミットが変わりました。')
+        raise ValueError('The release commits changed.')
     preflight_history(plan['version'], plan['code'])
     files = []
     for _, abi, _ in TARGETS:
         apk = directory / f"TCE-{plan['code']}-{abi}.apk"
         if (sha256(apk) != plan['assets'][apk.name]['sha256'] or
                 certificate(apk) != (plan['certificate'], False)):
-            raise ValueError('署名後に APK が変わりました。')
+            raise ValueError('The APK changed after signing.')
         files.append(apk)
     args = ['gh', 'release', 'create', plan['tag'], '--repo', REPO, '--draft',
             '--target', plan['source']['apk'], '--title', 'TCE ' + plan['version'],
@@ -188,7 +188,7 @@ def create_draft(plan, directory):
     pages = json.loads(output('gh', 'api', '--paginate', '--slurp', f'repos/{REPO}/releases?per_page=100'))
     drafts = [item for page in pages for item in page if item['tag_name'] == plan['tag']]
     if len(drafts) != 1 or not matches_draft(drafts[0], plan):
-        raise ValueError('GitHub の下書きを確認できません。公開せず添付情報を確認してください。')
+        raise ValueError('Could not verify the GitHub draft. Check its assets before publishing.')
     return drafts[0]
 
 
@@ -196,11 +196,11 @@ def reuse_signed(path):
     plan, folder = signed_plan(path)
     history = distribution_history(folder.parent)
     if not history or history[-1] != plan:
-        raise ValueError('未公開の最新の配布記録を指定してください。')
+        raise ValueError('Select the latest unpublished release record.')
     for _, abi, _ in TARGETS:
         apk = folder / f"TCE-{plan['code']}-{abi}.apk"
         if check_package(apk, abi, plan['version'], plan['code']) != plan['js_sha256']:
-            raise ValueError('署名済み APK の同梱 JS が一致しません。')
+            raise ValueError('The JavaScript in the signed APK does not match the release record.')
     # The common draft path rechecks the signer, hashes, revisions and remote history.
     create_draft(plan, folder)
 
@@ -214,10 +214,10 @@ def record_publication(path):
 def prepare_plan(path, distribution=False, draft=False):
     saved = json.loads(path.read_text(encoding='utf-8'))
     if saved['mode'] != 'preview' or not saved['source']:
-        raise ValueError('実際のコミットから作成した候補を指定してください。')
+        raise ValueError('Select a candidate generated from actual commits.')
     current = local_plan(saved['branch'], saved['initial_version'], saved['first_code'])
     if current != saved:
-        raise ValueError('コミットまたは採番結果が変わりました。候補を再作成してください。')
+        raise ValueError('The commits or version numbers changed. Regenerate the candidate.')
     return prepare(current['version'], current['code'], distribution, draft, candidate=current)
 
 
@@ -227,26 +227,26 @@ def build_verified_pair(version_name, version_code, branch, distribution, candid
     pinned = None
     if request:
         if not distribution or not candidate or branch != request.branch:
-            raise ValueError('Actions の依頼には対象ブランチの配布候補が必要です。')
+            raise ValueError('An Actions request needs a release candidate for the target branch.')
         pinned = request.source
     source = revisions(branch, distribution, pinned=pinned)
     if candidate and source != candidate['source']:
-        raise ValueError('候補とビルド対象のコミットが異なります。')
+        raise ValueError('The build commits do not match the candidate.')
     if distribution:
         preflight_history(version_name, version_code)
     apks_by_abi, source_tree, js_sha256 = build_pair(
         version_name, version_code, translations=source['js'] if pinned else None)
     if revisions(branch, distribution, pinned=pinned) != source:
-        raise ValueError('ビルド中に対象のコミットが変わりました。')
+        raise ValueError('The target commits changed during the build.')
     # revisions() checked the local tree against the request before and after the build.
     # WSL must have built exactly that local tree, including its copy of the pin if present.
     if request and (source_tree != git(project.apk, 'rev-parse', 'HEAD^{tree}') or
                     js_sha256 != request.digest):
-        raise ValueError('Actions で検査したコードと APK のソースまたは同梱 JS が異なります。')
+        raise ValueError('The APK source or bundled JavaScript differs from what GitHub Actions tested.')
     if sha256(project.js / 'mods/dist/tce-pages/v1/userScript.js') != js_sha256:
-        raise ValueError('生成した JS と同梱した JS が異なります。')
+        raise ValueError('The bundled JavaScript differs from the generated file.')
     if set(apks_by_abi) != {abi for _, abi, _ in TARGETS}:
-        raise ValueError('32・64ビット版の両方が必要です。')
+        raise ValueError('Both 32-bit and 64-bit APKs are required.')
     return apks_by_abi, source, source_tree, js_sha256
 
 
@@ -262,9 +262,9 @@ def sign_pair(directory, plan, apks_by_abi):
             target = directory / f'TCE-{version_code}-{abi}.apk'
             signer = sign(apk, target, folder, test_credentials, distribution=distribution)
             if plan.setdefault('certificate', signer) != signer:
-                raise ValueError('32・64ビット版で署名者が異なります。')
+                raise ValueError('The 32-bit and 64-bit APKs have different signers.')
             if check_package(target, abi, version_name, version_code) != plan['js_sha256']:
-                raise ValueError('署名後の APK に同梱した JS が一致しません。')
+                raise ValueError('The JavaScript in the signed APK does not match the release plan.')
             plan['assets'][target.name] = {'size': target.stat().st_size, 'sha256': sha256(target)}
 
 
@@ -284,13 +284,13 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
             request=None, before_sign=None):
     preview = version_key(version_name)[-1] != math.inf
     if not 1 <= version_code <= 2147483647 or (draft and not distribution):
-        raise ValueError('版コードまたは配布モードが不正です。')
+        raise ValueError('Invalid version code or release mode.')
     branch = 'dev' if preview else 'main'
     apks, source, tree, digest = build_verified_pair(
         version_name, version_code, branch, distribution, candidate, request)
     if request:
         if before_sign is None:
-            raise ValueError('署名前に Actions の依頼を再確認してください。')
+            raise ValueError('Recheck the Actions request before signing.')
         before_sign(request)
 
     dest = project.history if distribution else project.apk / 'out/tce-test'
@@ -306,7 +306,7 @@ def prepare(version_name, version_code, distribution=False, draft=False, *, cand
         plan['request'] = request.url
     sign_pair(directory, plan, apks)
     write_release_record(directory, plan, candidate)
-    print('検証済みのローカル出力', directory.relative_to(project.apk), flush=True)
+    print('Verified local output in', directory.relative_to(project.apk), flush=True)
     if draft:
         create_draft(plan, directory)
     return directory
@@ -316,19 +316,19 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--version')
-    mode.add_argument('--plan', type=Path, help='保存した候補を検証して両 CPU のビルドを開始します。')
-    mode.add_argument('--reuse', type=Path, help='署名済み plan.json を使って下書きを作成します。')
-    mode.add_argument('--record-published', type=Path, help='GitHub の公開結果を照合し、PC に記録します。')
+    mode.add_argument('--plan', type=Path, help='Verify a saved candidate and build both APKs.')
+    mode.add_argument('--reuse', type=Path, help='Create a draft from a signed plan.json.')
+    mode.add_argument('--record-published', type=Path, help='Verify and record the GitHub release locally.')
     parser.add_argument('--code', type=int)
-    parser.add_argument('--distribution', action='store_true', help='既存の配布鍵を使用します。')
-    parser.add_argument('--create-draft', action='store_true', help='GitHub に配布署名済みの下書きを作成します。')
+    parser.add_argument('--distribution', action='store_true', help='Use the existing release key.')
+    parser.add_argument('--create-draft', action='store_true', help='Draft a GitHub release with signed APKs.')
     args = parser.parse_args()
     if (args.version is None) != (args.code is None):
-        parser.error('--version と --code は両方指定してください。')
+        parser.error('Specify both --version and --code.')
     if args.reuse and not (args.distribution and args.create_draft):
-        parser.error('--reuse には --distribution と --create-draft が必要です。')
+        parser.error('--reuse requires --distribution and --create-draft.')
     if args.record_published and (args.distribution or args.create_draft):
-        parser.error('--record-published は単独で使ってください。')
+        parser.error('Use --record-published on its own.')
     try:
         if args.record_published:
             record_publication(args.record_published)
@@ -339,7 +339,7 @@ if __name__ == '__main__':
         else:
             prepare(args.version, args.code, distribution=args.distribution, draft=args.create_draft)
     except subprocess.CalledProcessError as error:
-        print('処理を停止しました。終了コード', error.returncode, file=sys.stderr)
+        print('Release preparation stopped with exit code', error.returncode, file=sys.stderr)
         sys.exit(error.returncode)
     except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
-        sys.exit(f'処理を停止しました。{error}')
+        sys.exit(f'Release preparation stopped. {error}')
