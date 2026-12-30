@@ -4,7 +4,7 @@
     <img width="600px" src=".github/assets/tce-banner.png" alt="TizenTube Cobalt Enhanced">
 </p>
 
-**TizenTube Cobalt Enhanced** is an unofficial fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV.
+A fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV.
 
 **TizenTube Cobalt** is an app based on [Cobalt](https://cobalt.dev) that enhances your favourite streaming website viewing experience by removing ads, adding [SponsorBlock](https://sponsor.ajay.app/) support, and providing useful features like video speed control.
 
@@ -24,12 +24,6 @@ Cobalt is a lightweight, cross-platform application container and runtime for HT
 - **[Return YouTube Dislike](https://returnyoutubedislike.com/)** shows likes and estimated dislikes on the player buttons. This option is off by default. Enabling it sends the video ID to the service. Your votes stay on YouTube.
 - **[AiSList](https://github.com/Override92/AiSList)** can hide videos from listed channels on Home, in Search and in player suggestions. Turn it on in **Settings → AiSList**. The TV checks the lists locally and asks YouTube for missing channel details using video IDs without cookies. The optional moderate-confidence list can hide more channels by mistake. You can allow individual channels under **Channel exceptions**. Lists by Override92 and contributors ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)).
 
-## Download
-
-**No Enhanced APK has been released yet.** Future builds will be available on [Releases](https://github.com/naoverse06/TizenTubeCobaltEnhanced/releases).
-
-> For a better experience, preferably use TizenTube Cobalt on a [**Google TV certified device.**](https://www.androidtv-guide.com/)
-
 ## Install
 
 1. Once available, download the Enhanced APK for your device from Releases.
@@ -39,3 +33,7 @@ Cobalt is a lightweight, cross-platform application container and runtime for HT
 ## Translations
 
 [![Crowdin](https://img.shields.io/badge/Crowdin-1B263B?style=for-the-badge&logo=crowdin&logoColor=white)](https://ja.crowdin.com/project/tizentube-cobalt-enhanced)
+
+## Acknowledgments
+
+- [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt)
