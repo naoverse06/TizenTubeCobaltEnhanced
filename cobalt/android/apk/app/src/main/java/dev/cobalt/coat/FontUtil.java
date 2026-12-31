@@ -16,10 +16,13 @@ package dev.cobalt.coat;
 
 import android.content.Context;
 import android.util.Log;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import org.chromium.base.FileUtils;
 import org.chromium.base.PathUtils;
 
 /**
@@ -52,16 +55,14 @@ public class FontUtil {
     String fileName = "cobalt_android_fonts.xml";
     File targetFile = new File(storageDir, fileName);
     try (InputStream is = context.getAssets().open(asset)) {
-      if (targetFile.exists() && targetFile.length() == is.available()) {
-        return;
-      }
-      try (FileOutputStream fos = new FileOutputStream(targetFile)) {
-        byte[] buf = new byte[8192];
-        int len;
-        while ((len = is.read(buf)) != -1) {
-          fos.write(buf, 0, len);
+      // Reordering fallback fonts changes which face Skia picks without changing the file size.
+      byte[] bundled = FileUtils.readStream(is);
+      if (targetFile.isFile() && targetFile.length() == bundled.length) {
+        try (FileInputStream cached = new FileInputStream(targetFile)) {
+          if (Arrays.equals(bundled, FileUtils.readStream(cached))) return;
         }
       }
+      FileUtils.copyStreamToFile(new ByteArrayInputStream(bundled), targetFile);
     } catch (IOException e) {
       Log.e(TAG, "Failed copying asset: " + asset, e);
     }

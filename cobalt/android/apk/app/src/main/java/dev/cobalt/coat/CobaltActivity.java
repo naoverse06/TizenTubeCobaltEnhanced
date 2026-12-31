@@ -150,6 +150,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
         }
       };
   private boolean mWasDisplayOn = true;
+  private int mPreviousDisplayModeId = -1;
   private static boolean sIsMemoryPressureInitialized = false;
 
   @VisibleForTesting
@@ -656,6 +657,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
 
   @Override
   protected void onStop() {
+    restoreDisplayMode();
     long stopTimestamp = System.nanoTime() / 1000L;
     if (isNvidiaShield()) {
       unregisterDisplayListener();
@@ -1113,21 +1115,78 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   }
 
   public void setFrameRate(float frameRate, int strategy) {
-    if (Build.VERSION.SDK_INT < 30) {
+    runOnUiThread(
+        () -> {
+          if (isFinishing() || isDestroyed()) return;
+          if (Build.VERSION.SDK_INT < 30) {
+            setDisplayMode(frameRate);
+            return;
+          }
+
+          Surface videoSurface = VideoSurfaceView.getCurrentSurface();
+          if (videoSurface == null || !videoSurface.isValid()) return;
+          if (Build.VERSION.SDK_INT == 30) {
+            videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+          } else {
+            videoSurface.setFrameRate(
+                frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, strategy);
+          }
+        });
+  }
+
+  // Before Android 11 the refresh rate belongs to the whole window, including the menus.
+  private void setDisplayMode(float frameRate) {
+    int modeId =
+        frameRate == 0 ? 0 : findDisplayMode(getWindowManager().getDefaultDisplay(), frameRate);
+    if (modeId == 0) {
+      restoreDisplayMode();
       return;
     }
+    WindowManager.LayoutParams attrs = getWindow().getAttributes();
+    if (attrs.preferredDisplayModeId == modeId) return;
+    if (mPreviousDisplayModeId == -1) mPreviousDisplayModeId = attrs.preferredDisplayModeId;
+    attrs.preferredDisplayModeId = modeId;
+    getWindow().setAttributes(attrs);
+  }
 
-    Runnable runnable =
-        new Runnable() {
-          @Override
-          public void run() {
-            Surface videoSurface = VideoSurfaceView.getCurrentSurface();
-            if (Build.VERSION.SDK_INT == 30) videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
-            else if (Build.VERSION.SDK_INT >= 31)
-              videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, strategy);
-          }
-        };
+  private void restoreDisplayMode() {
+    if (mPreviousDisplayModeId == -1) return;
+    WindowManager.LayoutParams attrs = getWindow().getAttributes();
+    attrs.preferredDisplayModeId = mPreviousDisplayModeId;
+    mPreviousDisplayModeId = -1;
+    getWindow().setAttributes(attrs);
+  }
 
-    runOnUiThread(runnable);
+  @VisibleForTesting
+  static int findDisplayMode(Display display, float fps) {
+    if (display == null) return 0;
+    Display.Mode current;
+    Display.Mode[] modes;
+    try {
+      current = display.getMode();
+      modes = display.getSupportedModes();
+    } catch (IllegalStateException e) {
+      // A display change can leave Android with a mode ID it can no longer resolve.
+      return 0;
+    }
+    if (current == null || modes == null) return 0;
+
+    int bestId = 0;
+    float bestError = Float.MAX_VALUE;
+    for (Display.Mode mode : modes) {
+      if (mode == null
+          || mode.getPhysicalWidth() != current.getPhysicalWidth()
+          || mode.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+      int multiple = Math.round(mode.getRefreshRate() / fps);
+      if (multiple < 1) continue;
+      // Allow the 1000/1001 variants when the player only reports whole frames per second.
+      float error = Math.abs(mode.getRefreshRate() / multiple - fps);
+      if (error > fps * 0.0011f) continue;
+      if (error < bestError || (error == bestError && mode.getModeId() == current.getModeId())) {
+        bestError = error;
+        bestId = mode.getModeId();
+      }
+    }
+    return bestId;
   }
 }

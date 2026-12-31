@@ -60,6 +60,7 @@ class MODULES_EXPORT H5vccTizenTube final
   void EnterPIP();
   bool SetUserAgent(ScriptState* script_state,
                     const WTF::String& user_agent,
+                    bool confirmed,
                     ExceptionState& exception_state);
   bool HasSystemFeature(ScriptState* script_state,
                         const WTF::String& feature_name,

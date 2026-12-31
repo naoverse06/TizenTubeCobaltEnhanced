@@ -14,6 +14,7 @@
 
 #include "cobalt/browser/global_features.h"
 
+#include <algorithm>
 #include <string_view>
 #include <variant>
 
@@ -41,8 +42,24 @@
 
 namespace cobalt {
 
+namespace {
+
+bool IsTvUserAgent(std::string_view value) {
+  return value.size() <= 512 && value.starts_with("Mozilla/5.0 (Linux ") &&
+         value.find(" Cobalt/") != std::string_view::npos &&
+         std::ranges::all_of(value,
+                             [](char c) { return base::IsAsciiPrintable(c); });
+}
+
+}  // namespace
+
 GlobalFeatures::GlobalFeatures() {
   CreateExperimentConfig();
+  // The initial navigation and network context need the override before the TV script runs.
+  const auto& saved = experiment_config_->GetString(kUserAgentOverride);
+  if (IsTvUserAgent(saved)) {
+    settings_[kUserAgentOverride] = saved;
+  }
   CreateMetricsServices();
   experiment_config_manager_ = std::make_unique<ExperimentConfigManager>(
       experiment_config_.get(), metrics_local_state_.get());
@@ -130,6 +147,31 @@ void GlobalFeatures::ClearSetting(std::string_view key) {
   }
 
   base::HangWatcher::UpdateConfiguration();
+}
+
+void GlobalFeatures::SetTvUserAgent(const std::string& user_agent,
+                                    bool confirmed) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!user_agent.empty() && !IsTvUserAgent(user_agent)) {
+    return;
+  }
+  if (confirmed) {
+    if (user_agent.empty() ||
+        GetSetting(kUserAgentOverride) != SettingValue(user_agent)) {
+      return;
+    }
+    experiment_config_->SetString(kUserAgentOverride, user_agent);
+  } else {
+    // A retry means the previous profile failed. Keep trials in memory only,
+    // including requests from older scripts that cannot confirm a successful load.
+    if (user_agent.empty()) {
+      ClearSetting(kUserAgentOverride);
+    } else {
+      SetSettings(kUserAgentOverride, user_agent);
+    }
+    experiment_config_->ClearPref(kUserAgentOverride);
+  }
+  experiment_config_->CommitPendingWrite();
 }
 
 void GlobalFeatures::CreateExperimentConfig() {
@@ -221,6 +263,7 @@ void GlobalFeatures::Shutdown() {
 
 // static
 void GlobalFeatures::RegisterPrefs(PrefRegistrySimple* registry) {
+  registry->RegisterStringPref(kUserAgentOverride, std::string());
   registry->RegisterDictionaryPref(kExperimentConfig);
   registry->RegisterStringPref(kExperimentConfigActiveConfigData,
                                std::string());

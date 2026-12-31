@@ -41,7 +41,7 @@ class H5vccTizentubeImpl
   H5vccTizentubeImpl(const H5vccTizentubeImpl&) = delete;
   H5vccTizentubeImpl& operator=(const H5vccTizentubeImpl&) = delete;
 
-  void SetUserAgent(const std::string& user_agent) override;
+  void SetUserAgent(const std::string& user_agent, bool confirmed) override;
 
  private:
   H5vccTizentubeImpl(content::RenderFrameHost& render_frame_host,

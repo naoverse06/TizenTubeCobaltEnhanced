@@ -15,6 +15,14 @@ COAT = ROOT / 'cobalt/android/apk/app/src/main/java/dev/cobalt/coat'
 
 
 class AndroidInputs(unittest.TestCase):
+    def test_arabic_ui_fonts_take_precedence_at_both_weights(self):
+        fonts = ElementTree.parse(ROOT / 'starboard/content/fonts/config/android/fonts.xml')
+        family = fonts.find("family[@lang='und-Arab']")
+        for weight, face in (('400', 'Regular'), ('700', 'Bold')):
+            matches = family.findall(f"font[@weight='{weight}'][@style='normal']")
+            self.assertEqual([font.text for font in matches], [
+                f'NotoNaskhArabicUI-{face}.ttf', f'NotoNaskhArabic-{face}.ttf'])
+
     def test_tv_app_requests_audio_but_not_camera_or_location(self):
         manifest = (SHELL / 'shell_apk/AndroidManifest.xml.jinja2').read_text(encoding='utf-8')
         permissions = set(re.findall(

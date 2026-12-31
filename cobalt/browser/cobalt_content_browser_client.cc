@@ -207,8 +207,9 @@ static void JNI_CobaltContentBrowserClient_DispatchFocus(JNIEnv*) {
 #endif  // BUILDFLAG(IS_ANDROID)
 
 std::string GetCobaltUserAgent() {
-  if (!CobaltContentBrowserClient::GetUserAgentOverride().empty()) {
-    return CobaltContentBrowserClient::GetUserAgentOverride();
+  auto user_agent = CobaltContentBrowserClient::GetUserAgentOverride();
+  if (!user_agent.empty()) {
+    return user_agent;
   }
   const UserAgentPlatformInfo platform_info;
   static const std::string user_agent_str = platform_info.ToString();
@@ -859,12 +860,11 @@ void CobaltContentBrowserClient::SetUserAgentCrashAnnotation() {
 #endif  // !BUILDFLAG(IS_ANDROIDTV)
 
 std::string CobaltContentBrowserClient::GetUserAgentOverride() {
-  const auto& settings = GlobalFeatures::GetInstance()->GetSettings();
-  const auto it = settings.find("user_agent_override");
-  if (it != settings.end()) {
-    if (const auto* ua_override = std::get_if<std::string>(&it->second);
-        ua_override != nullptr && !ua_override->empty()) {
-      return *ua_override;
+  auto value = GlobalFeatures::GetInstance()->GetSetting(
+      GlobalFeatures::kUserAgentOverride);
+  if (value) {
+    if (const auto* user_agent = std::get_if<std::string>(&*value)) {
+      return *user_agent;
     }
   }
   return std::string();

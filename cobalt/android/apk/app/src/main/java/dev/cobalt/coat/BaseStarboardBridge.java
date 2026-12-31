@@ -34,7 +34,6 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
 import android.util.Rational;
-import android.view.Surface;
 import android.view.Display;
 import android.view.InputDevice;
 import android.view.Surface;
@@ -1101,12 +1100,10 @@ public class BaseStarboardBridge {
 
   @CalledByNative
   protected void setFrameRate(float frameRate) {
-    if (Build.VERSION.SDK_INT < 30) {
-      return;
-    }
-
     Activity activity = mActivityHolder.get();
-    if (activity == null) {
+    if (!(activity instanceof CobaltActivity) || !Float.isFinite(frameRate) || frameRate < 0) return;
+    if (Build.VERSION.SDK_INT <= 30 || frameRate == 0) {
+      ((CobaltActivity) activity).setFrameRate(frameRate, 0);
       return;
     }
 
@@ -1138,27 +1135,33 @@ public class BaseStarboardBridge {
         }
       }
 
-    if (activity instanceof CobaltActivity) {
-      if (Build.VERSION.SDK_INT == 30) {
-        ((CobaltActivity) activity).setFrameRate(frameRate, 0);
-      } else if (Build.VERSION.SDK_INT >= 31) {
-        ((CobaltActivity) activity).setFrameRate(frameRate, strategy);
-      }
-    }
+    ((CobaltActivity) activity).setFrameRate(frameRate, strategy);
   }
 
   @CalledByNative
+  @SuppressWarnings("deprecation") // Android TV 7 supports only the no-argument PiP API.
   protected void enterPIP() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      Activity activity = mActivityHolder.get();
-      if (activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-        Rational aspectRatio = new Rational(1920, 1080);
-            PictureInPictureParams params = new PictureInPictureParams.Builder()
-                    .setAspectRatio(aspectRatio)
-                    .build();
-            Boolean result = activity.enterPictureInPictureMode(params);
-      }
-    }
+    Activity activity = mActivityHolder.get();
+    if (activity == null || !hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
+
+    activity.runOnUiThread(
+        () -> {
+          if (activity != mActivityHolder.get() || activity.isFinishing() || activity.isDestroyed()
+              || activity.isInPictureInPictureMode()) return;
+          try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              activity.enterPictureInPictureMode(
+                  new PictureInPictureParams.Builder()
+                      .setAspectRatio(new Rational(16, 9))
+                      .build());
+            } else {
+              activity.enterPictureInPictureMode();
+            }
+          } catch (IllegalStateException e) {
+            // The activity can lose its resumed state while the remote command is queued.
+            Log.w(TAG, "Cannot enter picture-in-picture: %s", e.getMessage());
+          }
+        });
   }
 
   @CalledByNative

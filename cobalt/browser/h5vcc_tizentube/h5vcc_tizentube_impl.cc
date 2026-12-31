@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "cobalt/browser/global_features.h"
+#include "content/public/browser/render_frame_host.h"
 
 namespace h5vcc_tizentube {
 
@@ -33,9 +34,15 @@ H5vccTizentubeImpl::H5vccTizentubeImpl(
     : content::DocumentService<mojom::H5vccTizentube>(render_frame_host,
                                                        std::move(receiver)) {}
 
-void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent) {
-  cobalt::GlobalFeatures::GetInstance()->SetSettings(
-      "user_agent_override", user_agent);
+void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent,
+                                      bool confirmed) {
+  const auto& url = render_frame_host().GetLastCommittedURL();
+  if (!render_frame_host().IsInPrimaryMainFrame() ||
+      origin().Serialize() != "https://www.youtube.com" ||
+      (url.path() != "/tv" && url.path() != "/tv/")) {
+    return;
+  }
+  cobalt::GlobalFeatures::GetInstance()->SetTvUserAgent(user_agent, confirmed);
 }
 
 }  // namespace h5vcc_tizentube

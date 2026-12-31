@@ -124,19 +124,16 @@ bool H5vccTizenTube::EnsureReceiverIsBound() {
 bool H5vccTizenTube::SetUserAgent(
     ScriptState* script_state,
     const WTF::String& user_agent,
+    bool confirmed,
     ExceptionState& exception_state) {
-  if (user_agent.IsNull() || user_agent.length() == 0) {
-    exception_state.ThrowTypeError("User agent cannot be empty");
-    return false;
-  }
-
+  // An empty value restores the device default after all TV profiles failed.
   if (!EnsureReceiverIsBound()) {
     exception_state.ThrowDOMException(DOMExceptionCode::kNotSupportedError,
                                       "Unable to connect to h5vcc_tizentube service");
     return false;
   }
 
-  service_->SetUserAgent(user_agent.Utf8().data());
+  service_->SetUserAgent(user_agent.Utf8().data(), confirmed);
   return true;
 }
 
