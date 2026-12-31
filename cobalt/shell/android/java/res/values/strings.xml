@@ -19,7 +19,6 @@
 <resources>
     <string name="tce_app_name" translatable="false">TizenTube Cobalt Enhanced</string>
     <string name="tce_launcher_name" translatable="false">TizenTube Enhanced</string>
-    <string name="url_hint">Type URL Here</string>
     <string name="browser_process_initialization_failed">Initialization failed.</string>
     <string name="tce_update_download_failed">Could not download or verify the update. Check your connection and free space, then try again.</string>
     <string name="tce_update_install_failed">Could not open the installer. Check whether Android allows TizenTube Cobalt Enhanced to install apps.</string>
@@ -31,12 +30,4 @@
     <string name="starboard_platform_network_settings">Open network settings</string>
     <!-- Button label to dismiss an error message dialog. -->
     <string name="starboard_platform_dismiss">Dismiss</string>
-    <!-- Toast message when we can't get the device account to sign in. -->
-    <string name="starboard_account_picker_error">Account not available.</string>
-    <!-- Toast message when we the account can't be authorized. -->
-    <string name="starboard_account_auth_error">Account authorization failed.</string>
-    <!-- Toast message indicating that the selected account is no longer available to sign-in. -->
-    <string name="starboard_missing_account">Account not available:\n%1$s</string>
-    <!-- Toast message shown when the user has denied permission to get device accounts. -->
-    <string name="starboard_accounts_permission">Sign in requires Contacts permission to be granted in system settings.</string>
 </resources>

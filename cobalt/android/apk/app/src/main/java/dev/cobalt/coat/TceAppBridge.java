@@ -8,7 +8,9 @@ import dev.cobalt.util.AssetLoader;
 import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import org.chromium.content_public.browser.JavascriptInjector;
+import org.json.JSONArray;
 
 /** The two JS interfaces are available only to YouTube in the TCE app. */
 public final class TceAppBridge {
@@ -34,6 +36,22 @@ public final class TceAppBridge {
         this, "TceScript", CobaltJavaScriptInterface.class, TV_ORIGINS);
     injector.addPossiblyUnsafeInterface(
         updater, "TceUpdater", CobaltJavaScriptInterface.class, TV_ORIGINS);
+  }
+
+  // Cobalt's reduced ICU data omits language names. Resolve the menu in one bridge call.
+  @CobaltJavaScriptInterface
+  public String getLanguageNames(String language, String codes) {
+    if (language == null || language.length() > 64 || codes == null || codes.length() > 1024) {
+      return "[]";
+    }
+    Locale display = Locale.forLanguageTag(language);
+    if (display.getLanguage().isEmpty()) return "[]";
+    JSONArray names = new JSONArray();
+    for (String code : codes.split(",")) {
+      Locale locale = Locale.forLanguageTag(code);
+      names.put(locale.getDisplayName(display));
+    }
+    return names.toString();
   }
 
   @CobaltJavaScriptInterface

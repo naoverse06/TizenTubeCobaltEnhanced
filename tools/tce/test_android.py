@@ -56,9 +56,11 @@ class AndroidInputs(unittest.TestCase):
                 with self.subTest(locale=path.parent.name, key=key):
                     self.assertIn(key, default)
                     self.assertEqual(placeholders, default[key])
-        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
-        for key in set(re.findall(r'R\.string\.(tce_\w+)', updater)):
-            self.assertIn(key, japanese)
+        for source in ('CobaltActivity.java', 'PlatformError.java', 'TceUpdater.java'):
+            code = (COAT / source).read_text(encoding='utf-8')
+            for key in set(re.findall(r'(?<!\.)\bR\.string\.(\w+)', code)):
+                with self.subTest(source=source, key=key):
+                    self.assertIn(key, japanese)
 
     def test_updater_targets_the_installed_tce_package(self):
         build = (ROOT / 'cobalt/android/BUILD.gn').read_text(encoding='utf-8')
@@ -96,6 +98,8 @@ class AndroidInputs(unittest.TestCase):
         for name in ('TceScript', 'TceUpdater'):
             self.assertIn(f'"{name}", CobaltJavaScriptInterface.class, TV_ORIGINS', app_bridge)
         self.assertRegex(app_bridge, r'@CobaltJavaScriptInterface\s+public void load\(\)')
+        self.assertRegex(app_bridge, r'@CobaltJavaScriptInterface\s+public String getLanguageNames\('
+                         r'\s*String language, String codes\)')
         self.assertIn('"tce/userScript.js"', app_bridge)
         self.assertIn('if (TceApp.isTce(mAppContext)) return false;', starboard)
 

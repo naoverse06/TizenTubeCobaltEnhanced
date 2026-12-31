@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Licensed under the Apache License, Version 2.0. See http://www.apache.org/licenses/LICENSE-2.0 -->
 <resources>
+    <string name="browser_process_initialization_failed">初期化に失敗しました。</string>
     <string name="tce_update_download_failed">更新ファイルを取得または確認できませんでした。通信環境と空き容量を確認してください。</string>
     <string name="tce_update_install_failed">インストール画面を開けませんでした。Android の設定で TizenTube Cobalt Enhanced のインストール権限を確認してください。</string>
+    <string name="starboard_platform_connection_error">現在接続できません</string>
+    <string name="starboard_platform_retry">再試行</string>
+    <string name="starboard_platform_network_settings">ネットワーク設定を開く</string>
+    <string name="starboard_platform_dismiss">閉じる</string>
 </resources>
