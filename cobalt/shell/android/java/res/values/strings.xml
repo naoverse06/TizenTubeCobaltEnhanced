@@ -19,6 +19,7 @@
 <resources>
     <string name="tce_app_name" translatable="false">TizenTube Cobalt Enhanced</string>
     <string name="tce_launcher_name" translatable="false">TizenTube Enhanced</string>
+    <string name="tce_alpha_launcher_name" translatable="false">TizenTube Alpha</string>
     <string name="browser_process_initialization_failed">Initialization failed.</string>
     <string name="tce_update_download_failed">Could not download or verify the update. Check your connection and free space, then try again.</string>
     <string name="tce_update_install_failed">Could not open the installer. Check whether Android allows TizenTube Cobalt Enhanced to install apps.</string>

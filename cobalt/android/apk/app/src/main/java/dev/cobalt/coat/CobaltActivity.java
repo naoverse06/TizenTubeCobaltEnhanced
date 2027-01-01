@@ -208,6 +208,10 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
     if (!CommandLine.isInitialized()) {
       CommandLine.init(null);
       CommandLineOverrideHelper.getFlagOverrides(getCommandLineArgs());
+      if (TceApp.isAlpha(this)) {
+        CommandLine.getInstance().appendSwitchWithValue(
+            "remote-debugging-socket-name", "tce_alpha_devtools_remote");
+      }
     }
     mIsCobaltUsingAndroidOverlay =
         CommandLine.getInstance().hasSwitch(COBALT_USING_ANDROID_OVERLAY);
@@ -568,6 +572,8 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
    * BootCompleteReceiver didn't trigger or if the app is started before boot completed.
    */
   private void startDIALServers() {
+    // Leave the shared cast discovery ports to the primary app.
+    if (TceApp.isAlpha(this)) return;
     try {
       DIALServer.getInstance().start(this);
       DiscoveryServer.getInstance().start(this);

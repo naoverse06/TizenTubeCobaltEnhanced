@@ -197,8 +197,8 @@ test('Blink registers the loader before detaching the parser and activates Pages
     assert.match(activation, /FastHasAttribute\(html_names::kDataSrcAttr\)[\s\S]*setAttribute\(html_names::kSrcAttr/);
 });
 
-test('preview APKs start only their bundled JS before any Pages request', () => {
-    for (const version of ['1.0.0-dev.1', '12.34.56-dev.10']) {
+test('preview and Alpha APKs start only their bundled JS before any Pages request', () => {
+    for (const version of ['1.0.0-dev.1', '12.34.56-dev.10', '0.0.0-alpha.1']) {
         const { remote, requests, timers, loads, window } = page(version);
         assert.equal(remote.dataset.src, undefined);
         assert.equal(window.__tceFallback, true);

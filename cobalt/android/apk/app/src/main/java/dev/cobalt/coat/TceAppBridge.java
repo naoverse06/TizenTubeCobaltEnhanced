@@ -12,7 +12,7 @@ import java.util.Locale;
 import org.chromium.content_public.browser.JavascriptInjector;
 import org.json.JSONArray;
 
-/** The two JS interfaces are available only to YouTube in the TCE app. */
+/** Both TCE apps can load bundled scripts. Only the primary app can install updates. */
 public final class TceAppBridge {
   private static final String TV_ORIGIN = "https://www.youtube.com";
   private static final List<String> TV_ORIGINS = Collections.singletonList(TV_ORIGIN);
@@ -34,8 +34,10 @@ public final class TceAppBridge {
   void register(JavascriptInjector injector) {
     injector.addPossiblyUnsafeInterface(
         this, "TceScript", CobaltJavaScriptInterface.class, TV_ORIGINS);
-    injector.addPossiblyUnsafeInterface(
-        updater, "TceUpdater", CobaltJavaScriptInterface.class, TV_ORIGINS);
+    if (TceApp.isPrimary(application)) {
+      injector.addPossiblyUnsafeInterface(
+          updater, "TceUpdater", CobaltJavaScriptInterface.class, TV_ORIGINS);
+    }
   }
 
   // Cobalt's reduced ICU data omits language names. Resolve the menu in one bridge call.

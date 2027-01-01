@@ -11,7 +11,7 @@
     window.TceScript.load();
   };
   const version = window.h5vcc?.tizentube?.GetVersion?.();
-  if (/^\d+\.\d+\.\d+-dev\.[1-9]\d*$/.test(version)) {
+  if (/^\d+\.\d+\.\d+-(?:dev|alpha)\.[1-9]\d*$/.test(version)) {
     remote.removeAttribute('data-src');
     fallback();
     return;

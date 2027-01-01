@@ -22,3 +22,5 @@
 /third_party/blink/renderer/core/tce/build.gni
 /third_party/blink/renderer/core/tce/script_loader.js
 /third_party/blink/renderer/core/tce/tce_script_loader.cc
+/third_party/jinja2/*.py
+/third_party/markupsafe/*.py

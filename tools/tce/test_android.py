@@ -5,7 +5,9 @@
 
 from pathlib import Path
 import re
+import sys
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 
@@ -86,7 +88,49 @@ class AndroidInputs(unittest.TestCase):
         legacy = ElementTree.parse(SHELL / 'java/res/xml/file_paths.xml')
         self.assertIsNotNone(legacy.find("files-path[@path='.']"))
 
-    def test_only_tce_registers_the_two_tv_interfaces(self):
+    def test_alpha_keeps_the_tv_launcher_without_claiming_links_cast_or_updates(self):
+        # Render the same template and libraries as the Android build.
+        with patch.object(sys, 'path', [str(ROOT / 'third_party'), *sys.path]):
+            from jinja2 import Template
+        template = Template((SHELL / 'shell_apk/AndroidManifest.xml.jinja2').read_text(encoding='utf-8'))
+        android = '{http://schemas.android.com/apk/res/android}'
+        package = 'app.tizentube.cobalt.enhanced'
+        for alpha in (False, True):
+            name = package + '.alpha' if alpha else package
+            manifest = ElementTree.fromstring(template.render(manifest_package=name).strip())
+            self.assertEqual(manifest.get('package'), name)
+            app = manifest.find('application')
+            main = app.find('activity')
+            label = '@string/tce_alpha_launcher_name' if alpha else '@string/tce_launcher_name'
+            self.assertEqual(app.get(android + 'label'), label)
+            self.assertEqual(main.get(android + 'label'), label)
+            self.assertEqual(app.get(android + 'icon'), '@mipmap/tce_icon')
+            self.assertEqual(app.get(android + 'banner'), '@drawable/tce_banner')
+            def names(path):
+                return {node.get(android + 'name') for node in manifest.findall(path)}
+            intents = 'application/activity/intent-filter/'
+            self.assertIn('android.intent.category.LEANBACK_LAUNCHER', names(intents + 'category'))
+            self.assertEqual('android.intent.action.VIEW' in names(intents + 'action'), not alpha)
+            self.assertEqual('android.permission.REQUEST_INSTALL_PACKAGES' in names('uses-permission'),
+                             not alpha)
+            self.assertEqual('androidx.core.content.FileProvider' in names('application/provider'),
+                             not alpha)
+            url = main.find(f"meta-data[@{android}name='cobalt.APP_URL']").get(android + 'value')
+            self.assertEqual('additionalDataUrl=' in url, not alpha)
+
+    def test_only_the_primary_app_exposes_release_updates(self):
+        build = (ROOT / 'cobalt/android/BUILD.gn').read_text(encoding='utf-8')
+        app = (COAT / 'TceApp.java').read_text(encoding='utf-8')
+        bridge = (COAT / 'TceAppBridge.java').read_text(encoding='utf-8')
+        updater = (COAT / 'TceUpdater.java').read_text(encoding='utf-8')
+        self.assertIn('"manifest_package=app.tizentube.cobalt.enhanced.alpha"', build)
+        self.assertIn('PACKAGE_NAME + ".alpha"', app)
+        self.assertIn('isPrimary(context) || isAlpha(context)', app)
+        self.assertRegex(bridge, r'if \(TceApp\.isPrimary\(application\)\) \{\s*'
+                                 r'injector\.addPossiblyUnsafeInterface\(\s*updater, "TceUpdater"')
+        self.assertIn('if (!TceApp.isPrimary(context)) return 0;', updater)
+
+    def test_only_tce_registers_the_tv_interfaces(self):
         activity = (COAT / 'CobaltActivity.java').read_text(encoding='utf-8')
         app_bridge = (COAT / 'TceAppBridge.java').read_text(encoding='utf-8')
         starboard = (COAT / 'BaseStarboardBridge.java').read_text(encoding='utf-8')

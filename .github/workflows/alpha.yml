@@ -1,0 +1,212 @@
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+name: Build Alpha APK
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tce-alpha-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    if: github.repository == 'naoverse06/TizenTubeCobaltEnhanced' || github.repository == 'naoverse06/TizenTubeEnhanced'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      apk: ${{ steps.pin.outputs.apk }}
+      js: ${{ steps.pin.outputs.js }}
+      warm: ${{ steps.arm.outputs.cache-hit == 'true' && steps.arm64.outputs.cache-hit == 'true' }}
+    steps:
+      # The caller supplies the merge commit, including for fork PRs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: naoverse06/TizenTubeCobaltEnhanced
+          ref: ${{ github.repository == 'naoverse06/TizenTubeEnhanced' && 'dev' || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tools/tce/js-revision.txt
+      - name: Resolve both commits once for all jobs
+        id: pin
+        run: |
+          apk=$(git rev-parse HEAD)
+          js=$GITHUB_SHA
+          if [[ $GITHUB_REPOSITORY == naoverse06/TizenTubeCobaltEnhanced ]]; then
+            js=$(cat tools/tce/js-revision.txt)
+          fi
+          [[ $js =~ ^[0-9a-f]{40}$ ]]
+          printf 'apk=%s\njs=%s\n' "$apk" "$js" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: arm
+        with:
+          path: base/arm.apk
+          key: alpha-base-v1-${{ steps.pin.outputs.apk }}-arm
+          lookup-only: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: arm64
+        with:
+          path: base/arm64.apk
+          key: alpha-base-v1-${{ steps.pin.outputs.apk }}-arm64
+          lookup-only: true
+
+  # A complete Cobalt build exceeds the hosted runner's six-hour limit.
+  # Partition the Android objects and let ccache check the inputs again at link time.
+  compile:
+    needs: sources
+    if: needs.sources.outputs.warm != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [arm, arm64]
+        part: [0, 1, 2, 3, 4, 5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: objects
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-${{ matrix.part }}-${{ needs.sources.outputs.apk }}
+          restore-keys: alpha-obj-v1-${{ matrix.cpu }}-${{ matrix.part }}-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.objects.outputs.cache-hit != 'true'
+        with:
+          repository: naoverse06/TizenTubeCobaltEnhanced
+          ref: ${{ needs.sources.outputs.apk }}
+          path: cobalt/src
+          persist-credentials: false
+      - name: Compile one part of Cobalt
+        if: steps.objects.outputs.cache-hit != 'true'
+        env:
+          CPU: ${{ matrix.cpu }}
+          PART: ${{ matrix.part }}
+        run: bash cobalt/src/tools/tce/build_alpha.sh "$CPU" "$PART"
+
+  package:
+    needs: [sources, compile]
+    if: >-
+      !cancelled() && needs.sources.result == 'success' &&
+      (needs.sources.outputs.warm == 'true' || needs.compile.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: arm
+            abi: armeabi-v7a
+          - cpu: arm64
+            abi: arm64-v8a
+    env:
+      APK: ${{ needs.sources.outputs.apk }}
+      JS: ${{ needs.sources.outputs.js }}
+      CPU: ${{ matrix.cpu }}
+      ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: base
+        with:
+          path: base/${{ matrix.cpu }}.apk
+          key: alpha-base-v1-${{ env.APK }}-${{ matrix.cpu }}
+          fail-on-cache-miss: ${{ needs.sources.outputs.warm == 'true' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: naoverse06/TizenTubeCobaltEnhanced
+          ref: ${{ env.APK }}
+          path: cobalt/src
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ steps.base.outputs.cache-hit == 'true' && '/tools/tce/' || '' }}
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-0-${{ env.APK }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-1-${{ env.APK }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-2-${{ env.APK }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-3-${{ env.APK }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-4-${{ env.APK }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: compiler-cache
+          key: alpha-obj-v1-${{ matrix.cpu }}-5-${{ env.APK }}
+          fail-on-cache-miss: true
+      - name: Link Cobalt and build the Alpha base
+        if: steps.base.outputs.cache-hit != 'true'
+        run: bash cobalt/src/tools/tce/build_alpha.sh "$CPU" link
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: base/${{ matrix.cpu }}.apk
+          key: alpha-base-v1-${{ env.APK }}-${{ matrix.cpu }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: naoverse06/TizenTubeEnhanced
+          ref: ${{ env.JS }}
+          path: js
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Build the pinned JavaScript and its manifest
+        working-directory: js/mods
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node delivery/build.mjs --release
+      - name: Bundle JavaScript and verify the signed Alpha APK
+        env:
+          PR: ${{ github.event.pull_request.number || 'manual' }}
+        run: |
+          output="TCE-Alpha-PR-$PR-${GITHUB_SHA:0:8}-$ABI.apk"
+          python3 -B cobalt/src/tools/tce/package_alpha.py "base/$CPU.apk" js/mods/dist/tce-pages "$JS" "$ABI" "$output"
+          echo "APK_FILE=$output" >> "$GITHUB_ENV"
+      - name: Downloadable APK
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          path: ${{ env.APK_FILE }}
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Show download and source commits
+        env:
+          DOWNLOAD: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            printf '### [%s](%s)\n\n' "$APK_FILE" "$DOWNLOAD"
+            printf 'APK `%s` · JS `%s`\n\n' "$APK" "$JS"
+            printf 'SHA-256 `%s`\n\n' "$(sha256sum "$APK_FILE" | cut -d' ' -f1)"
+            echo 'This test APK has its own temporary signing key. Remove any previous Alpha build before installing it.'
+          } >> "$GITHUB_STEP_SUMMARY"
