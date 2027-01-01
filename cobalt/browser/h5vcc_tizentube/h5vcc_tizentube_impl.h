@@ -42,10 +42,13 @@ class H5vccTizentubeImpl
   H5vccTizentubeImpl& operator=(const H5vccTizentubeImpl&) = delete;
 
   void SetUserAgent(const std::string& user_agent, bool confirmed) override;
+  void ClearCache(ClearCacheCallback callback) override;
 
  private:
   H5vccTizentubeImpl(content::RenderFrameHost& render_frame_host,
                      mojo::PendingReceiver<mojom::H5vccTizentube> receiver);
+
+  bool IsTvPage() const;
 };
 
 }  // namespace h5vcc_tizentube

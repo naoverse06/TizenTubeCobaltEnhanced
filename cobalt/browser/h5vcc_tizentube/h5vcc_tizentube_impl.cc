@@ -16,8 +16,16 @@
 
 #include <utility>
 
+#include "base/barrier_closure.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/time/time.h"
 #include "cobalt/browser/global_features.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/storage_partition.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
+#include "services/network/public/mojom/clear_data_filter.mojom.h"
+#include "services/network/public/mojom/network_context.mojom.h"
 
 namespace h5vcc_tizentube {
 
@@ -34,15 +42,35 @@ H5vccTizentubeImpl::H5vccTizentubeImpl(
     : content::DocumentService<mojom::H5vccTizentube>(render_frame_host,
                                                        std::move(receiver)) {}
 
+bool H5vccTizentubeImpl::IsTvPage() const {
+  const auto& url = render_frame_host().GetLastCommittedURL();
+  return render_frame_host().IsInPrimaryMainFrame() &&
+         origin().Serialize() == "https://www.youtube.com" &&
+         (url.path() == "/tv" || url.path() == "/tv/");
+}
+
 void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent,
                                       bool confirmed) {
-  const auto& url = render_frame_host().GetLastCommittedURL();
-  if (!render_frame_host().IsInPrimaryMainFrame() ||
-      origin().Serialize() != "https://www.youtube.com" ||
-      (url.path() != "/tv" && url.path() != "/tv/")) {
+  if (!IsTvPage()) {
     return;
   }
   cobalt::GlobalFeatures::GetInstance()->SetTvUserAgent(user_agent, confirmed);
+}
+
+void H5vccTizentubeImpl::ClearCache(ClearCacheCallback callback) {
+  if (!IsTvPage()) {
+    std::move(callback).Run(false);
+    return;
+  }
+
+  // Keep YouTube's session cookies and TCE settings in site storage.
+  auto* partition = render_frame_host().GetStoragePartition();
+  auto done = base::BarrierClosure(2, base::BindOnce(std::move(callback), true));
+  partition->GetNetworkContext()->ClearHttpCache(
+      base::Time(), base::Time::Max(), nullptr,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(base::OnceClosure(done)));
+  partition->ClearCodeCaches(base::Time(), base::Time::Max(),
+                             base::NullCallback(), done);
 }
 
 }  // namespace h5vcc_tizentube

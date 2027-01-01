@@ -16,4 +16,5 @@ module h5vcc_tizentube.mojom;
 
 interface H5vccTizentube {
   SetUserAgent(string user_agent, bool confirmed);
+  ClearCache() => (bool allowed);
 };
