@@ -9,6 +9,7 @@ import ctypes
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -174,13 +175,6 @@ def fetch_inputs(request):
             raise release.StaleRequest('The JS commit pinned in the APK PR differs from the tested commit.')
 
 
-def fast_forward(repo, branch, sha):
-    ref = json.loads(output('gh', 'api', '--method', 'PATCH', f'repos/{repo}/git/refs/heads/{branch}',
-                            '-f', 'sha=' + sha, '-F', 'force=false'))
-    if ref['object']['sha'] != sha:
-        raise ValueError(f'{repo} did not update {branch} to the expected commit.')
-
-
 def promote_js(request):
     """Move main only to the exact JS revision tested with this APK merge."""
     sha = request.source['js']
@@ -190,7 +184,11 @@ def promote_js(request):
     if api(JS_REPO, f'compare/{current}...{sha}')['status'] != 'ahead':
         raise release.StaleRequest('Cannot fast-forward the JS main branch.')
     confirm_request(request, pending_js=True)
-    fast_forward(JS_REPO, 'main', sha)
+    # Only the release App can update JS main. Keep the owner's gh session for dev and Pages.
+    updated = output('powershell.exe', '-NoProfile', '-NonInteractive', '-File',
+                     Path(__file__).with_name('promote_js.ps1'), '-Revision', sha)
+    if updated != sha:
+        raise ValueError('The release App did not update JS main to the tested commit.')
     print('Updated the JS main branch to the tested commit.', sha, flush=True)
 
 
@@ -210,7 +208,10 @@ def sync_dev(source):
             raise ValueError(f'The dev branch of {repo} has other changes. Check the local history.')
         updates.append((repo, sha))
     for repo, sha in updates:
-        fast_forward(repo, 'dev', sha)
+        ref = json.loads(output('gh', 'api', '--method', 'PATCH', f'repos/{repo}/git/refs/heads/dev',
+                                '-f', 'sha=' + sha, '-F', 'force=false'))
+        if ref['object']['sha'] != sha:
+            raise ValueError(f'{repo} did not update dev to the expected commit.')
         print('Synced dev to the tested main commit in', repo, flush=True)
 
 

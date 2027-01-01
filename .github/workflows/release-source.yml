@@ -1,0 +1,30 @@
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+name: Check release source
+
+# Keep this required check off push events, even for the same commit.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  release-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require this repository's dev branch
+        shell: python
+        run: |
+          import json
+          import os
+          import sys
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event:
+              data = json.load(event)
+          head = data['pull_request']['head']
+          if head['ref'] != 'dev' or (head['repo'] or {}).get('id') != data['repository']['id']:
+              sys.exit("Change the base branch to dev. Only this repository's dev branch can merge into main.")
