@@ -17,22 +17,18 @@ Cobalt is a lightweight, cross-platform application container and runtime for HT
 
 ## Features
 
-- **Ad Blocker**: Enjoy your favourite streaming website without interruptions from ads.
-- **[SponsorBlock](https://sponsor.ajay.app/) Support**: Automatically skip sponsored segments in videos.
-- **Video Speed Control**: Adjust playback speed to your preference.
-- **[DeArrow](https://dearrow.ajay.app/)** is off by default. Turn it on in **Settings → DeArrow** to send video IDs to [SponsorBlock](https://sponsor.ajay.app/) for community titles. Optional thumbnails also send the video ID and timestamp to [DeArrow's thumbnail service](https://dearrow-thumb.ajay.app/).
-- **[Return YouTube Dislike](https://returnyoutubedislike.com/)** shows likes and estimated dislikes on the player buttons. This option is off by default. Enabling it sends the video ID to the service. Your votes stay on YouTube.
-- **[AiSList](https://github.com/Override92/AiSList)** can hide videos from listed channels on Home, in Search and in player suggestions. Turn it on in **Settings → AiSList**. The TV checks the lists locally and asks YouTube for missing channel details using video IDs without cookies. The optional moderate-confidence list can hide more channels by mistake. You can allow individual channels under **Channel exceptions**. Lists by Override92 and contributors ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)).
+- **Hide ads**: Filter out ads in videos, Shorts and the Home feed
+- **[AiSList](https://github.com/Override92/AiSList)**: Hide videos from listed channels on Home, in search results and in player suggestions
+- **[SponsorBlock](https://sponsor.ajay.app/)**: Skip sponsored segments automatically
+- **[DeArrow](https://dearrow.ajay.app/)**: Use community-suggested titles and optional thumbnails
+- **[Return YouTube Dislike](https://returnyoutubedislike.com/)**: View likes and estimated dislikes on the player buttons
 
-## Install
+## Contributing
 
-1. Once available, download the Enhanced APK for your device from Releases.
-2. Sideload or install the app on your device (using a file manager, ADB, or platform-specific method).
-3. Open the app and enjoy an enhanced streaming experience!
+- Create your branch from `dev` and submit your pull request to `dev`.
+- Help translate the app on [Crowdin](https://crowdin.com/project/tizentube-cobalt-enhanced).
 
-## Translations
-
-[![Crowdin](https://img.shields.io/badge/Crowdin-1B263B?style=for-the-badge&logo=crowdin&logoColor=white)](https://crowdin.com/project/tizentube-cobalt-enhanced)
+[![Translation progress on Crowdin](https://badges.crowdin.net/tizentube-cobalt-enhanced/localized.svg)](https://crowdin.com/project/tizentube-cobalt-enhanced)
 
 ## Acknowledgments
 

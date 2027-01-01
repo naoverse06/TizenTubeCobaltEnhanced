@@ -269,7 +269,6 @@ git fetch origin [sha hash for latest patchset] && git reset --hard FETCH_HEAD
 This section describes the mechanics and process of code reviews. See also:
 - [Code review policies](code_reviews.md) page for committer, OWNERS, and other
 rules
-- [Code of conduct](../CODE_OF_CONDUCT.md)
 - [Respectful Changes](cl_respect.md)
 - [Respectful Code Reviews](cr_respect.md)
 
