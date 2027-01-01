@@ -86,7 +86,6 @@ public final class TceUpdater {
 
   @CobaltJavaScriptInterface
   public int getVersionCode() {
-    if (!TceApp.isPrimary(context)) return 0;
     try {
       return context.getPackageManager().getPackageInfo(TceApp.PACKAGE_NAME, 0).versionCode;
     } catch (PackageManager.NameNotFoundException e) {
@@ -104,7 +103,8 @@ public final class TceUpdater {
   public boolean downloadWithLanguage(String version, int code, String sha256, String language) {
     String abi = CobaltBuildInfo.APK_ABI;
     int installed = getVersionCode();
-    if (installed <= 0
+    if (!TceApp.isTce(context)
+        || installed <= 0
         || code <= installed
         || !validRequest(version, abi, sha256)
         || !busy.compareAndSet(false, true)) {

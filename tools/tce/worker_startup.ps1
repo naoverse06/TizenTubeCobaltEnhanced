@@ -18,7 +18,7 @@ $directory = Join-Path $local 'TizenTubeCobalt\ReleaseWorker'
 $config = Join-Path $directory 'startup.json'
 $launcher = Join-Path $directory 'worker_startup.py'
 $link = Join-Path $startup 'TizenTube Cobalt Enhanced - Release monitor.lnk'
-$files = @('worker_startup.py', 'release_worker.py', 'promote_js.ps1', 'build_both.py',
+$files = @('worker_startup.py', 'release_worker.py', 'build_both.py',
            'plan_release.py', 'release_history.py', 'prepare_release.py', 'sign_distribution.ps1')
 $arguments = '-I -B "' + $launcher + '"'
 $shell = New-Object -ComObject WScript.Shell

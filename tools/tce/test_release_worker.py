@@ -106,7 +106,6 @@ class ReleaseWorkerTests(unittest.TestCase):
             installed.mkdir()
             for name in re.findall(r"'([^']+)'", files):
                 shutil.copyfile(tools / name, installed / name)
-            self.assertTrue((installed / 'promote_js.ps1').is_file())
             root = Path(temp) / 'checkout'
             (root / 'cobalt/android').mkdir(parents=True)
             (root / 'cobalt/android/BUILD.gn').touch()
@@ -245,11 +244,12 @@ class ReleaseWorkerTests(unittest.TestCase):
 
         def advance(*args):
             nonlocal js_main
-            self.assertEqual(args, ('powershell.exe', '-NoProfile', '-NonInteractive', '-File',
-                                    Path(worker.__file__).with_name('promote_js.ps1'), '-Revision', JS))
+            self.assertEqual(args, ('gh', 'api', '--method', 'PATCH',
+                                    f'repos/{worker.JS_REPO}/git/refs/heads/main',
+                                    '-f', 'sha=' + JS, '-F', 'force=false'))
             js_main = JS
             steps.append('promote')
-            return JS
+            return json.dumps({'object': {'sha': JS}})
 
         def local_git(repo, *args):
             if args[0] == 'status':
@@ -279,18 +279,6 @@ class ReleaseWorkerTests(unittest.TestCase):
             worker.process(req)
             worker.process(req)
         self.assertEqual(steps, ['promote', 'build', 'build'])
-
-    def test_js_promotion_never_retries_as_the_owner(self):
-        req = request('main')
-        for failure in (subprocess.CalledProcessError(1, 'powershell.exe'), 'e' * 40):
-            with (self.subTest(failure=failure),
-                  patch.object(worker, 'api', side_effect=[{'sha': 'd' * 40}, {'status': 'ahead'}]),
-                  patch.object(worker, 'confirm_request'),
-                  patch.object(worker, 'output', side_effect=[failure]) as update):
-                with self.assertRaises((subprocess.CalledProcessError, ValueError)):
-                    worker.promote_js(req)
-                self.assertEqual(update.call_count, 1)
-                self.assertEqual(update.call_args.args[0], 'powershell.exe')
 
     def test_stable_rejects_an_unreviewed_js_revision_before_promotion(self):
         req = request('main')

@@ -12,14 +12,6 @@ final class TceApp {
   private TceApp() {}
 
   static boolean isTce(Context context) {
-    return isPrimary(context) || isAlpha(context);
-  }
-
-  static boolean isPrimary(Context context) {
     return PACKAGE_NAME.equals(context.getPackageName());
-  }
-
-  static boolean isAlpha(Context context) {
-    return (PACKAGE_NAME + ".alpha").equals(context.getPackageName());
   }
 }

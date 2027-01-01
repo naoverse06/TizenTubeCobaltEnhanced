@@ -371,12 +371,6 @@ template("tce_apk") {
     shared_libraries = [ ":libchrobalt" ]
     srcjar_deps = [ ":libchrobalt__jni_registration" ]
     include_size_info = is_official_build
-    if (!defined(invoker.external_distribution_signing) ||
-        !invoker.external_distribution_signing) {
-      keystore_path = "../../../../.android/debug.keystore"
-      keystore_name = "androiddebugkey"
-      keystore_password = "android"
-    }
   }
 }
 
@@ -386,27 +380,9 @@ tce_apk("cobalt_apk") {
   android_manifest_dep = ":cobalt_manifest"
   version_code = "203"
   version_name = "2.0.3"
-}
-
-# Alpha builds replace one another, independently of the installed TCE release.
-_alpha_manifest = "$root_gen_dir/cobalt/android/tce_alpha_manifest/AndroidManifest.xml"
-jinja_template("tce_alpha_manifest") {
-  input = "//cobalt/shell/android/shell_apk/AndroidManifest.xml.jinja2"
-  output = _alpha_manifest
-  variables = [
-    "manifest_package=app.tizentube.cobalt.enhanced.alpha",
-    "build_type=$build_type",
-  ]
-}
-
-tce_apk("tce_alpha_apk") {
-  apk_name = "TceAlpha"
-  android_manifest = _alpha_manifest
-  android_manifest_dep = ":tce_alpha_manifest"
-  version_code = "1"
-  version_name = "0.0.0-alpha.1"
-  never_incremental = true
-  create_apk_script = false
+  keystore_path = "../../../../.android/debug.keystore"
+  keystore_name = "androiddebugkey"
+  keystore_password = "android"
 }
 
 # Keep the development APK, native objects and GN arguments intact. The local

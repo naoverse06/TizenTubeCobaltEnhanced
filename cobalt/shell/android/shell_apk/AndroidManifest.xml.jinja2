@@ -1,6 +1,4 @@
 {% set enable_ad_id_permission = enable_ad_id_permission | default(True) %}
-{% set is_alpha = manifest_package == 'app.tizentube.cobalt.enhanced.alpha' %}
-{% set launcher_label = '@string/tce_alpha_launcher_name' if is_alpha else '@string/tce_launcher_name' %}
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Copyright 2016 The Cobalt Authors. All Rights Reserved.
@@ -35,17 +33,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.GET_ACCOUNTS"/>
-    {% if not is_alpha %}
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    {% endif %}
     <!-- This is needed when targeting API 28+ to use foreground services -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-    {% if not is_alpha %}
     <!-- DIAL server requires permission to query running apps and tasks -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.GET_TASKS" />
-    {% endif %}
 
     <!-- https://iabtechlab.com/OTT-IFA, AdvertisingIdClient.Info.getId() -->
     {% if enable_ad_id_permission %}
@@ -65,20 +59,20 @@
             {% if not tce_candidate|default(false) %}
             android:debuggable="true"
             {% endif %}
-            android:label="{% block application_label %}{{ launcher_label }}{% endblock %}">
+            android:label="{% block application_label %}@string/tce_launcher_name{% endblock %}">
         {% if not tce_candidate|default(false) %}
         <profileable android:shell="true" android:enabled="true" />
         {% endif %}
         {% block main_activity %}
         <activity android:name="dev.cobalt.app.MainActivity"
-                  android:label="{{ launcher_label }}"
+                  android:label="@string/tce_launcher_name"
                   android:launchMode="singleTask"
                   android:theme="@style/CobaltTheme"
                   android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
                   android:windowSoftInputMode="adjustResize"
                   android:supportsPictureInPicture="true"
                   android:exported="true">
-            <meta-data android:name="cobalt.APP_URL" android:value="https://www.youtube.com/tv{% if not is_alpha %}?additionalDataUrl=http://localhost:8013/apps/YouTube{% endif %}"/>
+            <meta-data android:name="cobalt.APP_URL" android:value="https://www.youtube.com/tv?additionalDataUrl=http://localhost:8013/apps/YouTube"/>
             <meta-data android:name="cobalt.ENABLE_SPLASH_SCREEN" android:value="true"/>
             <meta-data android:name="com.google.android.tv.pip.category" android:value="communication" />
             <meta-data android:name="cobalt.EVERGREEN_LITE" android:value="false"/>
@@ -93,7 +87,6 @@
               <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
               <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
-            {% if not is_alpha %}
             <intent-filter android:label="@string/tce_app_name">
               <action android:name="android.intent.action.VIEW"/>
               <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
@@ -107,7 +100,6 @@
               <data android:host="youtu.be"/>
               <data android:pathPattern=".*"/>
             </intent-filter>
-            {% endif %}
         </activity>
         {% endblock %}
 
@@ -152,7 +144,6 @@
 
         {% block extra_application_definitions_for_test %}
         {% endblock %}
-        {% if not is_alpha %}
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="{{ manifest_package }}.fileprovider"
@@ -162,7 +153,6 @@
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/{{ 'tce_file_paths' if manifest_package == 'app.tizentube.cobalt.enhanced' else 'file_paths' }}" />
         </provider>
-        {% endif %}
 
         <!-- Disables at startup init of Emoji2. See http://crbug.com/1205141 -->
         <provider
