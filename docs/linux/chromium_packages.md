@@ -41,8 +41,7 @@ Packages in this section are not part of the distro's official repositories.
 
 Are you packaging Chromium for a Linux distro? Is the information above out of
 date? Please contact the folks in
-[//build/linux/OWNERS](../../build/linux/OWNERS) with updates or
-[contribute](../contributing.md) an update.
+[//build/linux/OWNERS](../../build/linux/OWNERS) with updates or submit a change.
 
 Before contacting, please note:
 

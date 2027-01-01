@@ -51,7 +51,7 @@ time. Picking the right reviewers comes with experience, but start
 #### Provide context
 
 Change descriptions are the first impression your change makes, both on
-reviewers and on code archeologists from the future. A [good description](contributing.md#Uploading-a-change-for-review)
+reviewers and on code archeologists from the future. A good description
 aims to do two things. First, it conveys at a glance the high level view.
 Second, it provides references to all the relevant information for a deep dive:
 design docs, bugs, testing instructions. The bug\# is a useful reference, but

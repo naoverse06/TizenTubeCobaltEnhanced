@@ -81,7 +81,7 @@ involved, members of the security team, and the original reporter.
 
 The developer will author a fix and a regression test for the security issue
 The CL description should mention the bug number in a
-[`Bug:` or `Fixed:` footer](../contributing.md#cl-footer-reference). The CL
+`Bug:` or `Fixed:` footer. The CL
 description should be as complete as possible and does not need to hide that
 the CL fixes a security issue. In general the CL should include a regression
 test - in limited cases where the issue can easily be triggered from a
@@ -92,9 +92,9 @@ only in the `main` branch. Unless further steps are taken (see below), the fix
 will roll out as part of the normal [release
 process](../process/release_cycle.md).
 
-Reporters are welcome to include a suggested patch in the report or to [upload a
-CL](../contributing.md) with the fix. In that case, the developer assigned to
-the bug can help code review and land it.
+Reporters are welcome to include a suggested patch in the report or to upload a
+CL with the fix. In that case, the developer assigned to the bug can help code
+review and land it.
 
 ## 5. Mark bug as *Fixed*
 

@@ -14,10 +14,9 @@ automated way.
 -   Trybots can be manually invoked via `git cl try` or the "Choose Tryjobs" UI
     in gerrit.
 -   Custom trybots can be added to the list of builders triggered and checked by
-    the CQ via the `Cq-Include-Trybots` commit message footer. See [here][2]
-    for more information.
+    the CQ via the `Cq-Include-Trybots` commit message footer.
 -   Any committer can use the trybots.
--   Non-committers with tryjob access can also use the trybots. See [here][3]
+-   Non-committers with tryjob access can also use the trybots. See [here][2]
     for more information.
 -   External contributors without tryjob access can ask committers to run
     tryjobs for them.
@@ -103,6 +102,5 @@ top of the same revision specified in the DEPS file to avoid this.
 [File a trooper bug.]
 
 [1]: /docs/infra/cq.md
-[2]: /docs/contributing.md#cl-footer-reference
-[3]: https://www.chromium.org/getting-involved/become-a-committer#TOC-Try-job-access
+[2]: https://www.chromium.org/getting-involved/become-a-committer#TOC-Try-job-access
 [File a trooper bug.]: https://g.co/bugatrooper

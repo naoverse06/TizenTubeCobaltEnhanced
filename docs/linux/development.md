@@ -31,10 +31,6 @@ might have already been fixed, but the default search only looks for open
 issues. If you can't find a related bug, please create a
 [New Issue](https://crbug.com/new). Use the linux defect template.
 
-## Contributing code
-
-See [Contributing code](../contributing.md).
-
 ## Debugging
 
 See [Linux debugging](debugging.md).

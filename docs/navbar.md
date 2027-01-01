@@ -5,7 +5,6 @@
 
 * [Home][home]
 * [Sitemap](/docs/README.md#document-index)
-* [Getting Started](/docs/contributing.md)
 * [Testing](/docs/testing/testing_in_chromium.md)
 * [Design Docs](/docs/design/README.md)
 * [Contact](https://www.chromium.org/contact/)

@@ -21,9 +21,9 @@ code with 200 LoC of test code may not provide enough coverage.
 
 If your CL is larger than that, seriously consider splitting it into smaller,
 reviewable units. When splitting CLs, you should tag each CL with the same
-tracking bug, so that the association is clear. You can also use the [relation
-chain of dependent CLs](contributing.md#uploading-dependent-changes) to allow
-the reviewer to see the progression before it is landed.
+tracking bug, so that the association is clear. You can also use the relation
+chain of dependent CLs to allow the reviewer to see the progression before it
+is landed.
 
 ## Share context for the CL
 

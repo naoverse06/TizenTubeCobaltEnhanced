@@ -6,12 +6,12 @@
 
 A fork of [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) for Android TV and Google TV.
 
-**TizenTube Cobalt** is an app based on [Cobalt](https://cobalt.dev) that enhances your favourite streaming website viewing experience by removing ads, adding [SponsorBlock](https://sponsor.ajay.app/) support, and providing useful features like video speed control.
+**TizenTube Cobalt** is an app based on Cobalt that enhances your favourite streaming website viewing experience by removing ads, adding SponsorBlock support, and providing useful features like video speed control.
 
 <details>
 <summary><strong>What is Cobalt?</strong></summary>
 
-Cobalt is a lightweight, cross-platform application container and runtime for HTML5-based apps, originally developed by Google for embedded and resource-constrained devices (like smart TVs, set-top boxes, and game consoles). It implements a subset of the W3C HTML5 standard and runs web apps with high performance on a wide range of hardware.
+[Cobalt](https://cobalt.dev/) is a lightweight, cross-platform application container and runtime for HTML5-based apps, originally developed by Google for embedded and resource-constrained devices (like smart TVs, set-top boxes, and game consoles). It implements a subset of the W3C HTML5 standard and runs web apps with high performance on a wide range of hardware.
 
 </details>
 
