@@ -17,7 +17,6 @@
 -->
 
 <resources>
-    <string name="url_hint">Wprowadź tu adres URL</string>
     <string name="browser_process_initialization_failed">Initialization failed.</string>
     <!-- Error message when there's a problem connecting to the network. -->
     <string name="starboard_platform_connection_error">Coś poszło nie tak z połączeniem</string>
@@ -27,12 +26,4 @@
     <string name="starboard_platform_network_settings">Otwórz ustawienia sieci</string>
     <!-- Button label to dismiss an error message dialog. -->
     <string name="starboard_platform_dismiss">Zamknij</string>
-    <!-- Toast message when we can't get the device account to sign in. -->
-    <string name="starboard_account_picker_error">Konto jest niedostępne.</string>
-    <!-- Toast message when we the account can't be authorized. -->
-    <string name="starboard_account_auth_error">Autoryzacja konta nie powiodła się</string>
-    <!-- Toast message indicating that the selected account is no longer available to sign-in. -->
-    <string name="starboard_missing_account">Konto jest niedostępne:\n%1$s</string>
-    <!-- Toast message shown when the user has denied permission to get device accounts. -->
-    <string name="starboard_accounts_permission">Logowanie wymaga przyznania uprawnień do Kontaktów w ustawieniach systemu.</string>
 </resources>

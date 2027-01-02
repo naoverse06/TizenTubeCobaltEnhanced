@@ -41,16 +41,14 @@ class H5vccTizentubeImpl
   H5vccTizentubeImpl(const H5vccTizentubeImpl&) = delete;
   H5vccTizentubeImpl& operator=(const H5vccTizentubeImpl&) = delete;
 
-  void InstallAppFromURL(const std::string& url, InstallAppFromURLCallback callback) override;
-  void GetVersion(GetVersionCallback callback) override;
-  void GetArchitecture(GetArchitectureCallback callback) override;
-  void GetBrandAndModel(GetBrandAndModelCallback callback) override;
-  void SetFrameRate(float frame_rate) override;
-  void SetUserAgent(const std::string& user_agent) override;
+  void SetUserAgent(const std::string& user_agent, bool confirmed) override;
+  void ClearCache(ClearCacheCallback callback) override;
 
  private:
   H5vccTizentubeImpl(content::RenderFrameHost& render_frame_host,
                      mojo::PendingReceiver<mojom::H5vccTizentube> receiver);
+
+  bool IsTvPage() const;
 };
 
 }  // namespace h5vcc_tizentube

@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/containers/span.h"
 #include "base/feature_list.h"
 #include "base/functional/callback_helpers.h"
 #include "base/location.h"
@@ -98,6 +99,7 @@ using ::starboard::StarboardBridge;
 
 #if BUILDFLAG(IS_ANDROIDTV)
 #include "cobalt/android/oom_intervention/oom_intervention_tab_helper.h"
+#include "cobalt/shell/embedded_resources/tce_startup.h"
 #endif
 
 #include "starboard/system.h"
@@ -631,6 +633,17 @@ void Shell::DidStopLoading() {
 }
 
 void Shell::RegisterInjectedJavaScript() {
+#if BUILDFLAG(IS_ANDROIDTV)
+  // YouTube can parse Home and cache the previous visit before TCE loads.
+  auto startup_script = js_communication_host_->AddDocumentStartJavaScript(
+      base::UTF8ToUTF16(base::as_string_view(TceStartup::startup_js)),
+      {"https://www.youtube.com"});
+  if (startup_script.error_message) {
+    LOG(WARNING) << "Failed to register TCE startup script: "
+                 << *startup_script.error_message;
+  }
+#endif
+
   // Get the embedded header resource
   GeneratedResourceMap resource_map;
   CobaltJavaScriptPolyfill::GenerateMap(resource_map);

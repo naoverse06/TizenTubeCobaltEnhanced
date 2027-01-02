@@ -13,11 +13,14 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -89,24 +92,24 @@ public class TceUpdaterTest {
   @Test
   public void redirectsStayOnTheReleaseAssetHost() throws Exception {
     String host = "release-assets.githubusercontent.com";
-    assertTrue(TceUpdater.allowedRedirect(new URL("https://" + host + "/file")));
-    assertFalse(TceUpdater.allowedRedirect(new URL("https://" + host + ".example.org/file")));
-    assertFalse(TceUpdater.allowedRedirect(new URL("http://" + host + "/file")));
-    assertFalse(TceUpdater.allowedRedirect(new URL("https://user@" + host + "/file")));
+    assertTrue(TceApkDownloader.allowedRedirect(new URL("https://" + host + "/file")));
+    assertFalse(TceApkDownloader.allowedRedirect(new URL("https://" + host + ".example.org/file")));
+    assertFalse(TceApkDownloader.allowedRedirect(new URL("http://" + host + "/file")));
+    assertFalse(TceApkDownloader.allowedRedirect(new URL("https://user@" + host + "/file")));
   }
 
   @Test
   public void reusesOnlyAnIntactApkThatPassesThePackageChecksAgain() throws Exception {
     File file = temp.newFile();
-    assertFalse(TceUpdater.reuseVerified(file, HASH, apk -> { throw new AssertionError(); }));
+    assertFalse(TceApkDownloader.reuseVerified(file, HASH, apk -> { throw new AssertionError(); }));
     assertFalse(file.exists());
-    TceUpdater.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
-    assertTrue(TceUpdater.reuseVerified(file, HASH, apk -> assertEquals(3, apk.length())));
+    TceApkDownloader.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
+    assertTrue(TceApkDownloader.reuseVerified(file, HASH, apk -> assertEquals(3, apk.length())));
     assertTrue(file.exists());
-    assertFalse(TceUpdater.reuseVerified(file, HASH, apk -> { throw new IOException("wrong ABI"); }));
+    assertFalse(TceApkDownloader.reuseVerified(file, HASH, apk -> { throw new IOException("wrong ABI"); }));
     assertFalse(file.exists());
-    TceUpdater.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
-    assertFalse(TceUpdater.reuseVerified(file, "0" + HASH.substring(1),
+    TceApkDownloader.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
+    assertFalse(TceApkDownloader.reuseVerified(file, "0" + HASH.substring(1),
         apk -> { throw new AssertionError(); }));
     assertFalse(file.exists());
   }
@@ -114,18 +117,30 @@ public class TceUpdaterTest {
   @Test
   public void detectsEmptyAndCorruptDownloadsSeparately() throws Exception {
     File file = temp.newFile();
-    TceUpdater.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
+    TceApkDownloader.saveVerified(new ByteArrayInputStream(new byte[] {97, 98, 99}), file, HASH);
     IOException empty = assertThrows(IOException.class,
-        () -> TceUpdater.saveVerified(new ByteArrayInputStream(new byte[0]), file, HASH));
+        () -> TceApkDownloader.saveVerified(new ByteArrayInputStream(new byte[0]), file, HASH));
     IOException corrupt = assertThrows(IOException.class,
-        () -> TceUpdater.saveVerified(new ByteArrayInputStream(new byte[] {97, 98}), file, HASH));
+        () -> TceApkDownloader.saveVerified(new ByteArrayInputStream(new byte[] {97, 98}), file, HASH));
     assertEquals("empty download", empty.getMessage());
     assertEquals("SHA-256 mismatch", corrupt.getMessage());
   }
 
+  @Test
+  public void requiresTheCobaltLibraryForTheInstalledAbi() throws IOException {
+    File apk = temp.newFile("update.apk");
+    try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(apk))) {
+      zip.putNextEntry(new ZipEntry("lib/arm64-v8a/libchrobalt.so"));
+      zip.closeEntry();
+    }
+
+    TceApkVerifier.verifyNativeLibrary(apk, "arm64-v8a");
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyNativeLibrary(apk, "armeabi-v7a"));
+  }
+
   private static PackageInfo app(int code, int signer) {
     PackageInfo info = new PackageInfo();
-    info.packageName = TceUpdater.PACKAGE_NAME;
+    info.packageName = TceApp.PACKAGE_NAME;
     info.setLongVersionCode(code);
     info.versionName = "1.2.3";
     info.signingInfo = new SigningInfo();
@@ -144,22 +159,22 @@ public class TceUpdaterTest {
   public void requiresSamePackageAndSigner() throws IOException {
     PackageInfo installed = app(40, 1);
     PackageInfo next = app(41, 1);
-    TceUpdater.verifyIdentity(installed, next, "1.2.3", 41);
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(installed, null, "1.2.3", 41));
+    TceApkVerifier.verifyIdentity(installed, next, "1.2.3", 41);
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(installed, null, "1.2.3", 41));
     IOException wrongSigner = assertThrows(IOException.class,
-        () -> TceUpdater.verifyIdentity(installed, app(41, 2), "1.2.3", 41));
+        () -> TceApkVerifier.verifyIdentity(installed, app(41, 2), "1.2.3", 41));
     assertEquals("signer mismatch", TceUpdater.failureReason(wrongSigner));
     next.packageName = "io.gh.reisxd.tizentube.cobalt";
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(installed, next, "1.2.3", 41));
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(installed, next, "1.2.3", 41));
   }
 
   @Test
   public void requiresTheExpectedVersionAndAnIncreasingVersionCode() {
     PackageInfo installed = app(40, 1);
     PackageInfo next = app(41, 1);
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(installed, installed, "1.2.3", 40));
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(next, installed, "1.2.3", 40));
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(installed, next, "1.2.3-dev.1", 41));
-    assertThrows(IOException.class, () -> TceUpdater.verifyIdentity(installed, next, "1.2.3", 42));
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(installed, installed, "1.2.3", 40));
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(next, installed, "1.2.3", 40));
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(installed, next, "1.2.3-dev.1", 41));
+    assertThrows(IOException.class, () -> TceApkVerifier.verifyIdentity(installed, next, "1.2.3", 42));
   }
 }

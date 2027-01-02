@@ -52,7 +52,6 @@ import dev.cobalt.shell.Shell;
 import dev.cobalt.shell.ShellManager;
 import dev.cobalt.shell.ShellManagerJni;
 import dev.cobalt.shell.StartupGuard;
-import dev.cobalt.util.AssetLoader;
 import dev.cobalt.util.DisplayUtil;
 import dev.cobalt.util.JavaSwitches;
 import dev.cobalt.util.Log;
@@ -130,7 +129,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   private static final AtomicInteger sRetryCount = new AtomicInteger(0);
 
   private String mStartDeepLink;
-  private TceUpdater mTceUpdater;
+  private TceAppBridge mTceBridge;
 
   private Object mBackInvokedCallback;
 
@@ -151,6 +150,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
         }
       };
   private boolean mWasDisplayOn = true;
+  private int mPreviousDisplayModeId = -1;
   private static boolean sIsMemoryPressureInitialized = false;
 
   @VisibleForTesting
@@ -495,9 +495,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
 
-    if (TceUpdater.PACKAGE_NAME.equals(getPackageName())) {
-      mTceUpdater = TceUpdater.getInstance(this);
-    }
+    mTceBridge = TceAppBridge.create(this);
     startDIALServers();
     
     setupStartupGuard();
@@ -551,13 +549,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
     JavascriptInjector javascriptInjector = JavascriptInjector.fromWebContents(webContents);
 
     javascriptInjector.setAllowInspection(true);
-    if (mTceUpdater != null) {
-      List<String> tvOrigins = Collections.singletonList("https://www.youtube.com");
-      javascriptInjector.addPossiblyUnsafeInterface(
-          new BundledScript(), "TceScript", CobaltJavaScriptInterface.class, tvOrigins);
-      javascriptInjector.addPossiblyUnsafeInterface(
-          mTceUpdater, "TceUpdater", CobaltJavaScriptInterface.class, tvOrigins);
-    }
+    if (mTceBridge != null) mTceBridge.register(javascriptInjector);
     for (CobaltJavaScriptAndroidObject javascriptAndroidObject : mJavaScriptAndroidObjectList) {
       Log.d(
           TAG,
@@ -567,20 +559,6 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
           javascriptAndroidObject.getJavaScriptInterfaceName(),
           CobaltJavaScriptInterface.class,
           /* originAllowlist= */ new ArrayList<String>());
-    }
-  }
-
-  /** Offers the fixed APK resource only. The WebContents may navigate during the asset read. */
-  public final class BundledScript {
-    @CobaltJavaScriptInterface
-    public void load() {
-      String source = AssetLoader.loadJavaScriptFromAssets(getApplicationContext(), "tce/userScript.js");
-      evaluateJavaScript(
-          "if (location.origin === 'https://www.youtube.com' && "
-              + "(location.pathname === '/tv' || location.pathname === '/tv/') && "
-              + "window.__tceFallback && !window.__tceStarted) {\n"
-              + source
-              + "\n}");
     }
   }
 
@@ -667,7 +645,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
 
   @Override
   protected void onPause() {
-    if (mTceUpdater != null) mTceUpdater.onPause(this);
+    if (mTceBridge != null) mTceBridge.updater.onPause(this);
     mPhysicalBackKeyPressed = false;
     if (useStarboardLifeCycle()) {
       AppEventBridge.handleBlurEvent(System.nanoTime() / 1000L);
@@ -679,6 +657,7 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
 
   @Override
   protected void onStop() {
+    restoreDisplayMode();
     long stopTimestamp = System.nanoTime() / 1000L;
     if (isNvidiaShield()) {
       unregisterDisplayListener();
@@ -750,13 +729,13 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
       CobaltContentBrowserClient.dispatchFocus();
     }
     StartupGuard.getInstance().setStartupMilestone(StartupGuard.ACTIVITY_ON_DESTROY);
-    if (mTceUpdater != null) mTceUpdater.onResume(this);
+    if (mTceBridge != null) mTceBridge.updater.onResume(this);
   }
 
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus && mTceUpdater != null) mTceUpdater.onWindowFocusGained(this);
+    if (hasFocus && mTceBridge != null) mTceBridge.updater.onWindowFocusGained(this);
   }
 
   @Override
@@ -1136,21 +1115,78 @@ public abstract class CobaltActivity extends BaseCobaltActivity {
   }
 
   public void setFrameRate(float frameRate, int strategy) {
-    if (Build.VERSION.SDK_INT < 30) {
+    runOnUiThread(
+        () -> {
+          if (isFinishing() || isDestroyed()) return;
+          if (Build.VERSION.SDK_INT < 30) {
+            setDisplayMode(frameRate);
+            return;
+          }
+
+          Surface videoSurface = VideoSurfaceView.getCurrentSurface();
+          if (videoSurface == null || !videoSurface.isValid()) return;
+          if (Build.VERSION.SDK_INT == 30) {
+            videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+          } else {
+            videoSurface.setFrameRate(
+                frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, strategy);
+          }
+        });
+  }
+
+  // Before Android 11 the refresh rate belongs to the whole window, including the menus.
+  private void setDisplayMode(float frameRate) {
+    int modeId =
+        frameRate == 0 ? 0 : findDisplayMode(getWindowManager().getDefaultDisplay(), frameRate);
+    if (modeId == 0) {
+      restoreDisplayMode();
       return;
     }
+    WindowManager.LayoutParams attrs = getWindow().getAttributes();
+    if (attrs.preferredDisplayModeId == modeId) return;
+    if (mPreviousDisplayModeId == -1) mPreviousDisplayModeId = attrs.preferredDisplayModeId;
+    attrs.preferredDisplayModeId = modeId;
+    getWindow().setAttributes(attrs);
+  }
 
-    Runnable runnable =
-        new Runnable() {
-          @Override
-          public void run() {
-            Surface videoSurface = VideoSurfaceView.getCurrentSurface();
-            if (Build.VERSION.SDK_INT == 30) videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
-            else if (Build.VERSION.SDK_INT >= 31)
-              videoSurface.setFrameRate(frameRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, strategy);
-          }
-        };
+  private void restoreDisplayMode() {
+    if (mPreviousDisplayModeId == -1) return;
+    WindowManager.LayoutParams attrs = getWindow().getAttributes();
+    attrs.preferredDisplayModeId = mPreviousDisplayModeId;
+    mPreviousDisplayModeId = -1;
+    getWindow().setAttributes(attrs);
+  }
 
-    runOnUiThread(runnable);
+  @VisibleForTesting
+  static int findDisplayMode(Display display, float fps) {
+    if (display == null) return 0;
+    Display.Mode current;
+    Display.Mode[] modes;
+    try {
+      current = display.getMode();
+      modes = display.getSupportedModes();
+    } catch (IllegalStateException e) {
+      // A display change can leave Android with a mode ID it can no longer resolve.
+      return 0;
+    }
+    if (current == null || modes == null) return 0;
+
+    int bestId = 0;
+    float bestError = Float.MAX_VALUE;
+    for (Display.Mode mode : modes) {
+      if (mode == null
+          || mode.getPhysicalWidth() != current.getPhysicalWidth()
+          || mode.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+      int multiple = Math.round(mode.getRefreshRate() / fps);
+      if (multiple < 1) continue;
+      // Allow the 1000/1001 variants when the player only reports whole frames per second.
+      float error = Math.abs(mode.getRefreshRate() / multiple - fps);
+      if (error > fps * 0.0011f) continue;
+      if (error < bestError || (error == bestError && mode.getModeId() == current.getModeId())) {
+        bestError = error;
+        bestId = mode.getModeId();
+      }
+    }
+    return bestId;
   }
 }

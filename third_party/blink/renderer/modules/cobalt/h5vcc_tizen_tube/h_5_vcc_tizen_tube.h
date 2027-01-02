@@ -60,7 +60,9 @@ class MODULES_EXPORT H5vccTizenTube final
   void EnterPIP();
   bool SetUserAgent(ScriptState* script_state,
                     const WTF::String& user_agent,
+                    bool confirmed,
                     ExceptionState& exception_state);
+  ScriptPromise<IDLBoolean> ClearCache(ScriptState* script_state);
   bool HasSystemFeature(ScriptState* script_state,
                         const WTF::String& feature_name,
                         ExceptionState& exception_state);
@@ -77,7 +79,9 @@ class MODULES_EXPORT H5vccTizenTube final
   void Trace(Visitor*) const override;
 
  private:
+  void OnCacheCleared(ScriptPromiseResolver<IDLBoolean>*, bool allowed);
 
+  HeapHashSet<Member<ScriptPromiseResolver<IDLBoolean>>> pending_cache_clears_;
 };
 
 }  // namespace blink

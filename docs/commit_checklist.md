@@ -2,8 +2,7 @@
 
 Here is a helpful checklist to go through before uploading change lists (CLs) on
 Gerrit and during the code review process. Gerrit is the code review platform
-for the Chromium project. This checklist is designed to be streamlined. See
-[contributing to Chromium][contributing] for a more thorough reference. The
+for the Chromium project. This checklist is designed to be streamlined. The
 intended audience is software engineers who are unfamiliar with contributing to
 the Chromium project. Feel free to skip steps that are not applicable to the
 patchset you're currently uploading.
@@ -118,10 +117,8 @@ to specifically `git add` the files you want to commit before calling
 
 ## 10. Commit your changes
 
-Run `git commit`. Be sure to write a useful commit message. Here are some
-[tips for writing good commit messages][uploading-a-change-for-review]. A
-shortcut for combining the previous step and this one is `git commit -a -m
-<commit_message>`.
+Run `git commit`. Be sure to write a useful commit message. A shortcut for
+combining the previous step and this one is `git commit -a -m <commit_message>`.
 
 ## 11. Squash your commits
 
@@ -297,8 +294,6 @@ branches. Please mark the associated crbug as "fixed".
 [//]: # (the reference link section should be alphabetically sorted)
 [build-instructions]: https://chromium.googlesource.com/chromium/src.git/+/main/docs/#Checking-Out-and-Building
 [chromium-tree]: https://ci.chromium.org/p/chromium/g/main/console
-[contributing]: contributing.md
 [respectful-changes]: cl_respect.md
 [simple-chrome]: https://chromium.googlesource.com/chromiumos/docs/+/HEAD/simple_chrome_workflow.md
 [sustainable-code]: cr_respect.md
-[uploading-a-change-for-review]: contributing.md#Uploading-a-change-for-review

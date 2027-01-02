@@ -17,7 +17,6 @@
 -->
 
 <resources>
-<string name="url_hint">Escribe la URL aquí</string>
     <string name="browser_process_initialization_failed">Error de inicialización.</string>
     <!-- Error message when there's a problem connecting to the network. -->
     <string name="starboard_platform_connection_error">No se puede conectar en este momento</string>
@@ -27,12 +26,4 @@
     <string name="starboard_platform_network_settings">Abrir configuración de red</string>
     <!-- Button label to dismiss an error message dialog. -->
     <string name="starboard_platform_dismiss">Cerrar</string>
-    <!-- Toast message when we can't get the device account to sign in. -->
-    <string name="starboard_account_picker_error">Cuenta no disponible.</string>
-    <!-- Toast message when we the account can't be authorized. -->
-    <string name="starboard_account_auth_error">La autorización de la cuenta falló.</string>
-    <!-- Toast message indicating that the selected account is no longer available to sign-in. -->
-    <string name="starboard_missing_account">Cuenta no disponible:\n%1$s</string>
-    <!-- Toast message shown when the user has denied permission to get device accounts. -->
-    <string name="starboard_accounts_permission">Iniciar sesión requiere que se conceda el permiso de Contactos en la configuración del sistema.</string>
 </resources>

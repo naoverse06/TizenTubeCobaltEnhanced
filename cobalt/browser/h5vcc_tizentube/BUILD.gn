@@ -19,10 +19,8 @@ source_set("h5vcc_tizentube") {
   ]
 
   deps = [
-    "//base",
     "//cobalt/browser:global_features",
     "//cobalt/browser/h5vcc_tizentube/public/mojom",
-    "//cobalt/shell:cobalt_shell_lib",
     "//content/public/browser",
     "//mojo/public/cpp/bindings",
   ]

@@ -188,7 +188,10 @@ group("cobalt_shell_lib_deps") {
   }
 
   if (is_androidtv) {
-    public_deps += [ "//cobalt/android/oom_intervention" ]
+    public_deps += [
+      ":embed_tce_startup",
+      "//cobalt/android/oom_intervention",
+    ]
   }
 
   if (is_starboard || is_androidtv) {
@@ -545,4 +548,19 @@ action("embed_polyfilled_javascript") {
     rebase_path("embedded_resources/cobalt_java_script_polyfill",
                 root_build_dir),
   ]
+}
+
+if (is_androidtv) {
+  # The TV startup script has a narrower origin than the shared polyfills.
+  action("embed_tce_startup") {
+    script = "//cobalt/build/generate_data_header.py"
+    sources = [ "embedded_resources/tce/startup.js" ]
+    outputs = [ "$target_gen_dir/embedded_resources/tce_startup.h" ]
+    public_configs = [ ":embed_polyfilled_javascript_config" ]
+    args = [
+      "TceStartup",
+      rebase_path(outputs[0], root_build_dir),
+      rebase_path(sources[0], root_build_dir),
+    ]
+  }
 }

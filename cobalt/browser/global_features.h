@@ -90,6 +90,8 @@ class GlobalFeatures {
   std::optional<SettingValue> GetSetting(std::string_view key) const;
   void SetSettings(std::string_view key, const SettingValue& value);
   void ClearSetting(std::string_view key);
+  static constexpr char kUserAgentOverride[] = "user_agent_override";
+  void SetTvUserAgent(const std::string& user_agent, bool confirmed);
 
  private:
   friend class base::NoDestructor<GlobalFeatures>;

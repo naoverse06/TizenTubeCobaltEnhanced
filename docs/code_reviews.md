@@ -6,8 +6,6 @@ All change lists (CLs) must be reviewed.
 This page documents policy rules regarding code changes.
 
 See also:
-- The general patch, upload, and land process in [contributing code](contributing.md#code-review)
-- [Code of conduct](../CODE_OF_CONDUCT.md)
 - [Respectful Changes](cl_respect.md)
 - [Respectful Code Reviews](cr_respect.md)
 - The code review changes and OWNERS policy changes launched on March 24, 2021, see
@@ -95,7 +93,7 @@ owners rather than large directories with many owners. Owners must be
 with at least 3 months' tenure, and in addition should:
 
   * Demonstrate excellent judgment, teamwork and ability to uphold
-    [Chromium development principles](contributing.md).
+    Chromium development principles.
 
   * Be already acting as an owner, providing high-quality reviews and design
     feedback.

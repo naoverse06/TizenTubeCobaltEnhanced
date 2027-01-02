@@ -486,12 +486,6 @@ std::string StarboardBridge::GetArchitecture(JNIEnv* env) const {
       env, Java_BaseStarboardBridge_getArchitecture(env, j_starboard_bridge_));
 }
 
-std::string StarboardBridge::GetBrandAndModel(JNIEnv* env) const {
-  SB_CHECK(env);
-  return ConvertJavaStringToUTF8(
-      env, Java_BaseStarboardBridge_getBrandAndModel(env, j_starboard_bridge_));
-}
-
 void StarboardBridge::SetFrameRate(JNIEnv* env, float frame_rate) const {
   SB_CHECK(env);
   Java_BaseStarboardBridge_setFrameRate(env, j_starboard_bridge_, frame_rate);

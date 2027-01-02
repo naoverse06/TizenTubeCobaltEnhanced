@@ -27,7 +27,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.KeyEvent;
 import dev.cobalt.shell.StartupGuard;
 import dev.cobalt.util.JavaSwitches;
@@ -314,6 +316,29 @@ public class CobaltActivityTest {
         CobaltActivity.constructArgs(/* commandLineArgs= */ null, metaData, /* extras= */ null);
     // Should return empty array if no URL found and no other args
     assertArrayEquals(new String[0], result);
+  }
+
+  @Test
+  public void testFindDisplayMode_InvalidModeId() {
+    Display display = mock(Display.class);
+    when(display.getMode()).thenThrow(new IllegalStateException("Unable to locate mode -1"));
+    assertEquals(0, CobaltActivity.findDisplayMode(display, 24));
+  }
+
+  @Test
+  public void testFindDisplayMode_MissingModeInformation() {
+    Display display = mock(Display.class);
+    Display.Mode mode =
+        RuntimeEnvironment.getApplication()
+            .getSystemService(DisplayManager.class)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+            .getMode();
+    when(display.getSupportedModes()).thenReturn(new Display.Mode[] {mode});
+    assertEquals(0, CobaltActivity.findDisplayMode(display, 24));
+
+    when(display.getMode()).thenReturn(mode);
+    when(display.getSupportedModes()).thenReturn(null);
+    assertEquals(0, CobaltActivity.findDisplayMode(display, 24));
   }
 
   @Test

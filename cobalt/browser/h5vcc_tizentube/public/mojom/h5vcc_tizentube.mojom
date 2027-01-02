@@ -15,10 +15,6 @@
 module h5vcc_tizentube.mojom;
 
 interface H5vccTizentube {
-  InstallAppFromURL(string url) => (bool success);
-  GetVersion() => (string version);
-  GetArchitecture() => (string architecture);
-  GetBrandAndModel() => (string brand_and_model);
-  SetFrameRate(float frame_rate);
-  SetUserAgent(string user_agent);
+  SetUserAgent(string user_agent, bool confirmed);
+  ClearCache() => (bool allowed);
 };

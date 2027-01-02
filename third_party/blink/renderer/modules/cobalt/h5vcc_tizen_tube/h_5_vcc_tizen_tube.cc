@@ -15,8 +15,7 @@
 #include "third_party/blink/renderer/modules/cobalt/h5vcc_tizen_tube/h_5_vcc_tizen_tube.h"
 
 #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
-#include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
-#include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+#include "third_party/blink/public/platform/web_cache.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
@@ -40,10 +39,17 @@ H5vccTizenTube::H5vccTizenTube(LocalDOMWindow& window)
 
 void H5vccTizenTube::ContextDestroyed() {
   service_.reset();
+  pending_cache_clears_.clear();
 }
 
 void H5vccTizenTube::OnConnectionError() {
   service_.reset();
+  // Resolving a promise can run script and start a new request.
+  HeapHashSet<Member<ScriptPromiseResolver<IDLBoolean>>> pending;
+  pending_cache_clears_.swap(pending);
+  for (auto& resolver : pending) {
+    resolver->Resolve(false);
+  }
 }
 
 WTF::String H5vccTizenTube::GetVersion(
@@ -124,20 +130,41 @@ bool H5vccTizenTube::EnsureReceiverIsBound() {
 bool H5vccTizenTube::SetUserAgent(
     ScriptState* script_state,
     const WTF::String& user_agent,
+    bool confirmed,
     ExceptionState& exception_state) {
-  if (user_agent.IsNull() || user_agent.length() == 0) {
-    exception_state.ThrowTypeError("User agent cannot be empty");
-    return false;
-  }
-
+  // An empty value restores the device default after all TV profiles failed.
   if (!EnsureReceiverIsBound()) {
     exception_state.ThrowDOMException(DOMExceptionCode::kNotSupportedError,
                                       "Unable to connect to h5vcc_tizentube service");
     return false;
   }
 
-  service_->SetUserAgent(user_agent.Utf8().data());
+  service_->SetUserAgent(user_agent.Utf8().data(), confirmed);
   return true;
+}
+
+ScriptPromise<IDLBoolean> H5vccTizenTube::ClearCache(ScriptState* script_state) {
+  auto* resolver =
+      MakeGarbageCollected<ScriptPromiseResolver<IDLBoolean>>(script_state);
+  auto promise = resolver->Promise();
+  if (!EnsureReceiverIsBound()) {
+    resolver->Resolve(false);
+    return promise;
+  }
+
+  pending_cache_clears_.insert(resolver);
+  service_->ClearCache(resolver->WrapCallbackInScriptScope(
+      WTF::BindOnce(&H5vccTizenTube::OnCacheCleared, WrapPersistent(this))));
+  return promise;
+}
+
+void H5vccTizenTube::OnCacheCleared(ScriptPromiseResolver<IDLBoolean>* resolver,
+                                    bool allowed) {
+  pending_cache_clears_.erase(resolver);
+  if (allowed) {
+    WebCache::Clear();
+  }
+  resolver->Resolve(allowed);
 }
 
 bool H5vccTizenTube::HasSystemFeature(
@@ -179,6 +206,7 @@ void H5vccTizenTube::ShowAlertDialog(
 
 void H5vccTizenTube::Trace(Visitor* visitor) const {
   visitor->Trace(service_);
+  visitor->Trace(pending_cache_clears_);
   ScriptWrappable::Trace(visitor);
   ExecutionContextLifecycleObserver::Trace(visitor);
 }

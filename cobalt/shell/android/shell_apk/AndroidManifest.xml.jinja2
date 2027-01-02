@@ -21,13 +21,11 @@
     package="{{ manifest_package }}">
 
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.software.leanback" android:required="true"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
 
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -53,6 +51,7 @@
     {% block extra_uses_permissions %}
     {% endblock %}
 
+    {# Google TV uses the application label for the name below the home screen icon. #}
     <application android:name="{% block application_name %}dev.cobalt.app.CobaltApplication{% endblock %}"
             android:icon="@mipmap/tce_icon"
             android:banner="@drawable/tce_banner"
@@ -60,7 +59,7 @@
             {% if not tce_candidate|default(false) %}
             android:debuggable="true"
             {% endif %}
-            android:label="{% block application_label %}@string/tce_app_name{% endblock %}">
+            android:label="{% block application_label %}@string/tce_launcher_name{% endblock %}">
         {% if not tce_candidate|default(false) %}
         <profileable android:shell="true" android:enabled="true" />
         {% endif %}
@@ -143,20 +142,6 @@
         <meta-data android:name="org.chromium.content.browser.SMART_CLIP_PROVIDER"
                    android:value="org.chromium.content.browser.SmartClipProvider" />
 
-        <service android:name="org.chromium.content_shell_apk.ChildProcessLauncherTestHelperService"
-            android:process=":ChildProcessLauncherHelper" />
-
-        <!-- The following entries are for ChildProcessLauncherTest. They should eventually be moved
-             to base. -->
-        {% set num_test_services = 2 %}
-        <meta-data android:name="org.chromium.content.browser.NUM_TEST_SERVICES"
-                   android:value="{{ num_test_services }}"/>
-        {% for i in range(num_test_services) %}
-        <service android:name="org.chromium.content_shell_apk.TestChildProcessService{{ i }}"
-                 android:process=":test_child_service_process{{ i }}"
-                 android:isolatedProcess="true"
-                 android:exported="false" />
-        {% endfor %}
         {% block extra_application_definitions_for_test %}
         {% endblock %}
         <provider

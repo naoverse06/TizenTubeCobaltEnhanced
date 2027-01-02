@@ -4,6 +4,8 @@
 
 #include "third_party/blink/renderer/core/frame/csp/content_security_policy.h"
 
+#include <string>
+
 #include "base/test/scoped_feature_list.h"
 #include "base/test/with_feature_override.h"
 #include "services/network/public/cpp/features.h"
@@ -623,6 +625,72 @@ TEST_F(ContentSecurityPolicyTest, DirectiveType) {
               ContentSecurityPolicy::GetDirectiveType(name_from_type));
     EXPECT_EQ(test.name,
               ContentSecurityPolicy::GetDirectiveName(type_from_name));
+  }
+}
+
+TEST_F(ContentSecurityPolicyTest, TceRequestsAreLimitedToTheTvPage) {
+  const KURL tv("https://www.youtube.com/tv/");
+  const auto origin = SecurityOrigin::Create(tv);
+  execution_context->GetSecurityContext().SetSecurityOriginForTesting(origin);
+  execution_context->SetURL(tv);
+  csp->BindToDelegate(execution_context->GetContentSecurityPolicyDelegate());
+  csp->AddPolicies(ParseContentSecurityPolicies(
+      "default-src 'none'", ContentSecurityPolicyType::kEnforce,
+      ContentSecurityPolicySource::kHTTP, *origin));
+
+  auto connect = [&](const char* target, RedirectStatus redirect =
+                                           RedirectStatus::kNoRedirect) {
+    const KURL url(target);
+    return csp->AllowConnectToSource(url, url, redirect,
+                                     ReportingDisposition::kSuppressReporting);
+  };
+  auto script = [&](const char* target, RedirectStatus redirect =
+                                          RedirectStatus::kNoRedirect) {
+    const KURL url(target);
+    return csp->AllowScriptFromSource(
+        url, String(), IntegrityMetadataSet(), kNotParserInserted, url, redirect,
+        ReportingDisposition::kSuppressReporting);
+  };
+
+  constexpr char kProbe[] =
+      "https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js";
+  constexpr char kScript[] =
+      "https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js?v=42";
+  EXPECT_TRUE(connect(kProbe));
+  EXPECT_FALSE(connect(kScript));
+  EXPECT_TRUE(script(kScript));
+  EXPECT_FALSE(script(kProbe));
+  EXPECT_FALSE(script(
+      "https://naoverse06.github.io/TizenTubeEnhanced/v1/userScript.js?v=42#x"));
+  EXPECT_FALSE(connect(kProbe, RedirectStatus::kFollowedRedirect));
+  EXPECT_FALSE(script(kScript, RedirectStatus::kFollowedRedirect));
+
+  EXPECT_TRUE(connect(
+      "https://returnyoutubedislikeapi.com/votes?videoId=a-b_1234567"));
+  EXPECT_FALSE(connect(
+      "https://returnyoutubedislikeapi.com/votes?videoId=a-b_1234567&x=1"));
+  EXPECT_TRUE(connect("https://api.github.com/repos/naoverse06/"
+                      "TizenTubeCobaltEnhanced/releases?per_page=100"));
+  EXPECT_FALSE(connect("https://api.github.com/repos/naoverse06/"
+                       "TizenTubeCobaltEnhanced/releases/latest"));
+  for (const char* file : {"blocklist", "blocklist_channelids", "warnlist",
+                           "warnlist_channelids"}) {
+    const std::string url =
+        std::string("https://raw.githubusercontent.com/Override92/AiSList/main/"
+                    "AiSList/aislist_") +
+        file + ".txt";
+    EXPECT_TRUE(connect(url.c_str()));
+    EXPECT_FALSE(script(url.c_str()));
+    EXPECT_FALSE(connect((url + "?extra").c_str()));
+  }
+
+  for (const char* page : {"https://www.youtube.com/watch",
+                           "https://youtube.com/tv",
+                           "https://www.youtube.com:8443/tv",
+                           "http://www.youtube.com/tv"}) {
+    execution_context->SetURL(KURL(page));
+    EXPECT_FALSE(connect(kProbe));
+    EXPECT_FALSE(script(kScript));
   }
 }
 

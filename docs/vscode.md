@@ -45,8 +45,7 @@ Here's what works well:
 Please keep this doc up-to-date. VS Code is still in active development and
 subject to changes. This doc is checked into the Chromium git repo, so if you
 make changes, read the [documentation
-guidelines](documentation_guidelines.md) and
-[submit a change list](contributing.md).
+guidelines](documentation_guidelines.md) and submit a change list.
 
 All file paths and commands have been tested on Linux and macOS. Windows might
 require a slightly different setup. Please update this page accordingly.

@@ -19,10 +19,10 @@ CONFIG = DIRECTORY / 'startup.json'
 
 def configured(root):
     # No network access while the workflows only exist in the working tree.
-    for repo in (root, root.parent / 'TizenTube'):
+    for repo, workflow in [(root, 'release'), (root.parent / 'TizenTube', 'tce-pages')]:
         for branch in ('main', 'dev'):
             if subprocess.run(['git', '-C', repo, 'cat-file', '-e',
-                               f'refs/remotes/origin/{branch}:.github/workflows/release.yml'],
+                               f'refs/remotes/origin/{branch}:.github/workflows/{workflow}.yml'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
                 return False
     return True
@@ -54,28 +54,31 @@ def run(check=False):
     settings = json.loads(raw)
     root = Path(settings['project'])
     if not root.is_absolute() or not (root / 'cobalt/android/BUILD.gn').is_file():
-        raise ValueError('APK の作業フォルダを確認してください。')
+        raise ValueError('Check the APK project directory.')
     if type(settings['publish']) is not bool:
-        raise ValueError('監視の設定を確認してください。')
+        raise ValueError('The monitor setting "publish" must be a boolean.')
 
     # Load only the installed tool snapshot, even if a different branch is open.
-    sys.path.append(str(DIRECTORY))
-    import build_both
-    build_both.ROOT = root
+    sys.path.insert(0, str(DIRECTORY))
+    from build_both import project
+    from release_history import exclusive
     import release_worker
+
+    project.apk = root
 
     def active():
         return CONFIG.exists() and CONFIG.read_bytes() == raw
 
-    print(datetime.now().isoformat(timespec='seconds'), '配布有効' if settings['publish'] else '読み取り専用')
+    print(datetime.now().isoformat(timespec='seconds'),
+          'Publishing enabled' if settings['publish'] else 'Read-only')
     if check:
-        print('準備済み' if configured(root) else 'GitHub 反映待ち')
+        print('Ready' if configured(root) else 'Waiting for GitHub workflows')
         return
     with ExitStack() as stack:
-        if not acquire_monitor(stack, release_worker.release.exclusive, settings['installation'], active):
+        if not acquire_monitor(stack, exclusive, settings['installation'], active):
             return
         if not configured(root):
-            print('両リポジトリの Release ワークフローが反映されるまで PC 内で待機します。')
+            print('Waiting for the APK release and JS Pages workflows to appear in the local Git refs.')
             while active() and not configured(root):
                 time.sleep(60)
         if active():

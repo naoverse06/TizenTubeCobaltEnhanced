@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import prepare_release as release
 import plan_release as planner
+import release_history as records
 
 
 class ReleasePreparation(unittest.TestCase):
@@ -29,8 +30,7 @@ class ReleasePreparation(unittest.TestCase):
             return dict(bump=None, notes='') if since else dict(bump='minor', notes='New controls')
 
         with (tempfile.TemporaryDirectory() as temp,
-              patch.object(release, 'ROOT', Path(temp)),
-              patch.object(planner, 'ROOT', Path(temp)),
+              patch.object(release.project, 'apk', Path(temp)),
               patch.object(release, 'revisions', return_value=source),
               patch.object(release, 'preflight_history'),
               patch.object(release, 'build_pair', return_value=(pair, 'tree', 'js')) as build,
@@ -43,11 +43,11 @@ class ReleasePreparation(unittest.TestCase):
             with self.assertRaisesRegex(OSError, 'second signature failed'):
                 release.prepare('1.0.0', 41, distribution=True, draft=True)
             draft.assert_not_called()
-            root = release.ROOT / 'out/tce-distribution'
+            root = release.project.apk / 'out/tce-distribution'
             path, = root.glob('*/plan.json')
             self.assertEqual(len(list(path.parent.glob('*.apk'))), 1)
             for operation in (release.reuse_signed, release.record_publication):
-                with self.assertRaisesRegex(ValueError, '未完了'):
+                with self.assertRaisesRegex(ValueError, 'incomplete'):
                     operation(path)
             for version, code in [('1.0.0', 42), ('1.0.1', 41)]:
                 with self.assertRaises(ValueError):
@@ -58,14 +58,14 @@ class ReleasePreparation(unittest.TestCase):
             self.assertEqual((retry['version'], retry['code']), ('1.0.1', 42))
             self.assertIn('New controls', retry['notes'])
             ready = release.prepare('1.0.1', 42, distribution=True, candidate=retry)
-            plan, _ = release.signed_plan(ready / 'plan.json')
+            plan, _ = records.signed_plan(ready / 'plan.json')
             self.assertNotIn('reserved', plan)
             self.assertEqual((ready / 'notes.md').read_text(encoding='utf-8'), retry['notes'])
             self.assertIsNone(planner.local_plan('main', '1.0.0', 1))
 
     def test_signed_pair_can_be_reused_and_only_a_public_release_advances_notes(self):
-        with tempfile.TemporaryDirectory() as temp, patch.object(release, 'ROOT', Path(temp)):
-            folder = release.ROOT / 'out/tce-distribution/signed'
+        with tempfile.TemporaryDirectory() as temp, patch.object(release.project, 'apk', Path(temp)):
+            folder = release.project.apk / 'out/tce-distribution/signed'
             folder.mkdir(parents=True)
             source = dict(apk='a' * 40, js='b' * 40)
             assets = {}
@@ -101,14 +101,58 @@ class ReleasePreparation(unittest.TestCase):
             remote['draft'] = False
             with patch.object(release, 'output', return_value=json.dumps(remote)):
                 release.record_publication(path)
-            self.assertTrue(planner.distribution_history(folder.parent)[0]['published'])
+            self.assertTrue(records.distribution_history(folder.parent)[0]['published'])
             path.write_text(json.dumps(dict(plan, code=42)), encoding='utf-8')
             with self.assertRaises(ValueError):
-                planner.distribution_history(folder.parent)
+                records.distribution_history(folder.parent)
+
+    def test_numbers_taken_during_build_stop_signing(self):
+        source = dict(apk='a' * 40, js='b' * 40)
+        pair = {abi: Path('unsigned.apk') for _, abi, _ in release.TARGETS}
+
+        def build(*args, **kwargs):
+            other = release.project.history / 'concurrent'
+            other.mkdir(parents=True)
+            records.reserve_numbers(other, dict(mode='distribution', branch='main', version='1.0.0',
+                                                code=41, source=source))
+            return pair, 'tree', 'js'
+
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(release.project, 'apk', Path(temp)),
+              patch.object(release, 'revisions', return_value=source),
+              patch.object(release, 'preflight_history'),
+              patch.object(release, 'build_pair', side_effect=build),
+              patch.object(release, 'sha256', return_value='js'),
+              patch.object(release, 'sign') as sign):
+            with self.assertRaisesRegex(ValueError, 'reserved'):
+                release.prepare('1.0.0', 41, distribution=True)
+            sign.assert_not_called()
+            reservation, = records.distribution_history(release.project.history)
+            self.assertTrue(reservation['reserved'])
+
+    def test_mismatched_signers_leave_only_a_reservation(self):
+        pair = {abi: Path('unsigned.apk') for _, abi, _ in release.TARGETS}
+        plan = dict(mode='distribution', version='1.0.0', code=41, branch='main',
+                    source=dict(apk='a' * 40, js='b' * 40), js_sha256='js', assets={})
+
+        def sign(apk, target, *args, **kwargs):
+            target.write_bytes(b'fixture')
+            return target.name
+
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(release, 'sign', side_effect=sign),
+              patch.object(release, 'check_package', return_value='js')):
+            folder = Path(temp) / 'build'
+            folder.mkdir()
+            with self.assertRaisesRegex(ValueError, 'signers'):
+                release.sign_pair(folder, plan, pair)
+            reservation, = records.distribution_history(folder.parent)
+            self.assertTrue(reservation['reserved'])
+            self.assertFalse(reservation['assets'])
 
     def test_manual_distribution_rejects_a_reserved_version_or_code_before_building(self):
         reserved = [{'version': '1.0.0-dev.1', 'code': 41}]
-        with (patch.object(release, 'distribution_history', return_value=reserved),
+        with (patch.object(records, 'distribution_history', return_value=reserved),
               patch.object(release, 'revisions') as check,
               patch.object(release, 'build_pair') as build):
             for version, code in [('1.0.0-dev.1', 42), ('1.0.0-dev.2', 41), ('1.0.0', 40)]:
@@ -178,7 +222,8 @@ class ReleasePreparation(unittest.TestCase):
         self.assertIsNone(candidate('main', [], source, changes))
 
     def test_distribution_history_reserves_codes_and_rejects_inconsistent_plans(self):
-        from plan_release import distribution_history, next_release
+        from plan_release import next_release
+        from release_history import distribution_history
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -218,15 +263,15 @@ class ReleasePreparation(unittest.TestCase):
         self.assertIsNone(next_release('main', [], [None, None]))
 
     def test_update_order_matches_the_tv(self):
-        stable = release.version_key('1.1.0')
-        self.assertGreater(stable, release.version_key('1.1.0-dev.10'))
-        self.assertGreater(release.version_key('1.1.0-dev.10'), release.version_key('1.1.0-dev.9'))
+        stable = records.version_key('1.1.0')
+        self.assertGreater(stable, records.version_key('1.1.0-dev.10'))
+        self.assertGreater(records.version_key('1.1.0-dev.10'), records.version_key('1.1.0-dev.9'))
         for version in ('v1.0.0', '01.0.0', '0.1.0-dev.0', '0.1.0-beta.1', '1.0.0\n'):
             with self.assertRaises(ValueError, msg=version):
-                release.version_key(version)
+                records.version_key(version)
 
     def test_guard_stops_before_signing(self):
-        with patch.object(release, 'wsl', return_value=str(release.ROOT)), \
+        with patch.object(release, 'wsl', return_value=str(release.project.apk)), \
              patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(78, 'gate')) as run:
             with self.assertRaises(subprocess.CalledProcessError) as stop:
                 release.build_pair('1.1.0-dev.1', 40)
@@ -238,10 +283,10 @@ class ReleasePreparation(unittest.TestCase):
         seen = [{'tag_name': 'v1.1.0-dev.10', 'assets': [
             {'name': f'TCE-43-{abi}.apk'} for _, abi, _ in release.TARGETS
         ]}]
-        release.check_history(seen, '1.1.0', 44)
+        records.check_history(seen, '1.1.0', 44)
         for name, code in [('1.1.0', 43), ('1.1.0-dev.10', 44), ('1.0.9', 45)]:
             with self.assertRaises(ValueError):
-                release.check_history(seen, name, code)
+                records.check_history(seen, name, code)
 
     def test_preview_checks_the_stable_tag_even_without_a_github_release(self):
         def remote(*args):
@@ -260,21 +305,21 @@ class ReleasePreparation(unittest.TestCase):
             with self.subTest(draft=draft):
                 history = [{'tag_name': 'v1.2.0', 'draft': draft, 'assets': assets}]
                 with self.assertRaises(ValueError):
-                    release.check_history(history, '1.1.0', 43)
-                release.check_history(history, '1.2.1', 44)
+                    records.check_history(history, '1.1.0', 43)
+                records.check_history(history, '1.2.1', 44)
 
     def test_missing_test_key_cannot_select_the_distribution_signer(self):
         with (patch.object(subprocess, 'run') as run,
               patch.object(release, 'certificate', return_value=('signer', False)),
               patch.object(release, 'pinned_certificate', return_value='signer')):
             with self.assertRaises(ValueError):
-                release.sign('input.apk', 'output.apk', release.ROOT, None)
+                release.sign('input.apk', 'output.apk', release.project.apk, None)
             run.assert_not_called()
 
     def test_only_a_verified_distribution_pair_can_create_a_draft(self):
         with patch.object(subprocess, 'run') as run:
             with self.assertRaises(ValueError):
-                release.create_draft({'mode': 'test'}, release.ROOT)
+                release.create_draft({'mode': 'test'}, release.project.apk)
             run.assert_not_called()
 
     def test_draft_pins_the_commit_and_checks_both_github_digests(self):
@@ -297,11 +342,11 @@ class ReleasePreparation(unittest.TestCase):
                       patch.object(release, 'sha256', return_value='b' * 64),
                       patch.object(release, 'output', return_value=json.dumps([[received]])),
                       patch.object(subprocess, 'run') as run):
-                    release.create_draft(plan, release.ROOT)
+                    release.create_draft(plan, release.project.apk)
                     cmd = run.call_args.args[0]
                     self.assertIn('--draft', cmd)
                     self.assertEqual(cmd[cmd.index('--target') + 1], source['apk'])
                     self.assertEqual('--prerelease' in cmd, preview)
                     self.assertEqual({p.name for p in cmd[-2:]}, set(files))
                 received['assets'][0]['digest'] = None
-                self.assertFalse(release.matches_draft(received, plan))
+                self.assertFalse(records.matches_draft(received, plan))

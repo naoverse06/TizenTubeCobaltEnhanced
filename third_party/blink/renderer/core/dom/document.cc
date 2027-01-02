@@ -331,7 +331,6 @@
 #include "third_party/blink/renderer/core/resize_observer/resize_observer_entry.h"
 #include "third_party/blink/renderer/core/resize_observer/resize_observer_size.h"
 #include "third_party/blink/renderer/core/sanitizer/sanitizer_api.h"
-#include "third_party/blink/renderer/core/script/classic_script.h"
 #include "third_party/blink/renderer/core/script/detect_javascript_frameworks.h"
 #include "third_party/blink/renderer/core/script/script_runner.h"
 #include "third_party/blink/renderer/core/scroll/scrollbar_theme.h"
@@ -345,7 +344,7 @@
 #include "third_party/blink/renderer/core/svg/svg_use_element.h"
 #include "third_party/blink/renderer/core/svg_element_factory.h"
 #include "third_party/blink/renderer/core/svg_names.h"
-#include "third_party/blink/renderer/core/tce_script.h"
+#include "third_party/blink/renderer/core/tce/tce_script_loader.h"
 #include "third_party/blink/renderer/core/timing/render_blocking_metrics_reporter.h"
 #include "third_party/blink/renderer/core/timing/soft_navigation_heuristics.h"
 #include "third_party/blink/renderer/core/trustedtypes/trusted_html.h"
@@ -4012,59 +4011,7 @@ void Document::ImplicitClose() {
 
   load_event_progress_ = kLoadEventInProgress;
 
-  // Install the TV script once, outside child frames and unrelated links.
-  if (IsA<HTMLDocument>(this) && GetFrame() && GetFrame()->IsMainFrame() &&
-      domWindow() && IsTceTvPage(Url())) {
-    Element* container = head();
-    if (!container)
-      container = documentElement();
-    if (container && !getElementById(AtomicString("tce-userscript"))) {
-      auto* script = CreateRawElement(html_names::kScriptTag);
-      script->setAttribute(html_names::kIdAttr, AtomicString("tce-userscript"));
-      script->setAttribute(html_names::kCrossoriginAttr, AtomicString("anonymous"));
-      double now = base::Time::Now().InMillisecondsFSinceUnixEpochIgnoringNull();
-      std::string url = std::string(kTceScriptUrl) + "?v=" + std::to_string(now);
-      // Do not start a Pages GET until the installed APK has selected its JS.
-      script->setAttribute(html_names::kDataSrcAttr, AtomicString(url.c_str()));
-      container->appendChild(script);
-
-      // A failed HEAD alone must not replace a successful script GET.
-      ClassicScript::CreateUnspecifiedScript(
-          String(R"JS((() => {
-            const remote = document.getElementById('tce-userscript');
-            if (!remote) return;
-            const fallback = () => {
-              if (window.__tceStarted || window.__tceFallback) return;
-              window.__tceFallback = true;
-              console.warn('TCE: using the script bundled with the APK');
-              window.TceScript.load();
-            };
-            const version = window.h5vcc?.tizentube?.GetVersion?.();
-            if (/^\d+\.\d+\.\d+-dev\.[1-9]\d*$/.test(version)) {
-              remote.removeAttribute('data-src');
-              fallback();
-              return;
-            }
-            const timeout = setTimeout(fallback, 8000);
-            remote.onerror = fallback;
-            remote.onload = () => {
-              clearTimeout(timeout);
-              if (!window.__tceStarted) fallback();
-            };
-            fetch(remote.dataset.src.split('?')[0], {
-              method: 'HEAD', credentials: 'omit', redirect: 'error'
-            }).then(response => {
-              if (!response.ok) console.warn('TCE: Pages status', response.status);
-            }).catch(() => console.warn('TCE: Pages unavailable'));
-          })())JS"),
-          ScriptSourceLocationType::kInternal)
-          ->RunScript(domWindow());
-      if (script->isConnected() &&
-          script->FastHasAttribute(html_names::kDataSrcAttr)) {
-        script->setAttribute(html_names::kSrcAttr, AtomicString(url.c_str()));
-      }
-    }
-  }
+  InstallTceScript(*this);
 
   // We have to clear the parser, in case someone document.write()s from the
   // onLoad event handler, as in Radar 3206524.

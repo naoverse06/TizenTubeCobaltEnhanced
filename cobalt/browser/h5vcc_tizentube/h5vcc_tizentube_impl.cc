@@ -14,23 +14,20 @@
 
 #include "cobalt/browser/h5vcc_tizentube/h5vcc_tizentube_impl.h"
 
-#if BUILDFLAG(IS_ANDROID)
-#include "base/android/jni_android.h"
-#include "base/android/jni_string.h"
-#include "base/android/scoped_java_ref.h"
-#include "starboard/android/shared/starboard_bridge.h"
-#endif  // BUILDFLAG(IS_ANDROID)
+#include <utility>
 
-#include <string>
-#include <variant>
-
+#include "base/barrier_closure.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/time/time.h"
 #include "cobalt/browser/global_features.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/storage_partition.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
+#include "services/network/public/mojom/clear_data_filter.mojom.h"
+#include "services/network/public/mojom/network_context.mojom.h"
 
 namespace h5vcc_tizentube {
-#if BUILDFLAG(IS_ANDROID)
-using base::android::AttachCurrentThread;
-using starboard::StarboardBridge;
-#endif
 
 // static
 void H5vccTizentubeImpl::Create(
@@ -45,57 +42,35 @@ H5vccTizentubeImpl::H5vccTizentubeImpl(
     : content::DocumentService<mojom::H5vccTizentube>(render_frame_host,
                                                        std::move(receiver)) {}
 
-void H5vccTizentubeImpl::InstallAppFromURL(const std::string& url, InstallAppFromURLCallback callback) {
-  // Implementation for installing app from URL
-  #if BUILDFLAG(IS_ANDROID)
-    JNIEnv* env = AttachCurrentThread();
-    bool result = StarboardBridge::GetInstance()->InstallAppFromURL(env, url.c_str());
-    std::move(callback).Run(result);
+bool H5vccTizentubeImpl::IsTvPage() const {
+  const auto& url = render_frame_host().GetLastCommittedURL();
+  return render_frame_host().IsInPrimaryMainFrame() &&
+         origin().Serialize() == "https://www.youtube.com" &&
+         (url.path() == "/tv" || url.path() == "/tv/");
+}
+
+void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent,
+                                      bool confirmed) {
+  if (!IsTvPage()) {
     return;
-  #endif  // BUILDFLAG(IS_ANDROID)
+  }
+  cobalt::GlobalFeatures::GetInstance()->SetTvUserAgent(user_agent, confirmed);
 }
 
-void H5vccTizentubeImpl::GetVersion(GetVersionCallback callback) {
-  // Implementation for getting version
-  #if BUILDFLAG(IS_ANDROID)
-    JNIEnv* env = AttachCurrentThread();
-    std::string version = StarboardBridge::GetInstance()->GetVersion(env);
-    std::move(callback).Run(version);
+void H5vccTizentubeImpl::ClearCache(ClearCacheCallback callback) {
+  if (!IsTvPage()) {
+    std::move(callback).Run(false);
     return;
-  #endif  // BUILDFLAG(IS_ANDROID)
-}
+  }
 
-void H5vccTizentubeImpl::GetArchitecture(GetArchitectureCallback callback) {
-  // Implementation for getting architecture
-  #if BUILDFLAG(IS_ANDROID)
-    JNIEnv* env = AttachCurrentThread();
-    std::string architecture = StarboardBridge::GetInstance()->GetArchitecture(env);
-    std::move(callback).Run(architecture);
-    return;
-  #endif  // BUILDFLAG(IS_ANDROID)
-}
-
-void H5vccTizentubeImpl::GetBrandAndModel(GetBrandAndModelCallback callback) {
-  // Implementation for getting brand and model
-  #if BUILDFLAG(IS_ANDROID)
-    JNIEnv* env = AttachCurrentThread();
-    std::string brand_and_model = StarboardBridge::GetInstance()->GetBrandAndModel(env);
-    std::move(callback).Run(brand_and_model);
-    return;
-  #endif  // BUILDFLAG(IS_ANDROID)
-}
-
-void H5vccTizentubeImpl::SetFrameRate(float frame_rate) {
-  #if BUILDFLAG(IS_ANDROID)
-    JNIEnv* env = AttachCurrentThread();
-    StarboardBridge::GetInstance()->SetFrameRate(env, frame_rate);
-  #endif  // BUILDFLAG(IS_ANDROID)
-  // Implementation for setting frame rate
-}
-
-void H5vccTizentubeImpl::SetUserAgent(const std::string& user_agent) {
-  cobalt::GlobalFeatures::GetInstance()->SetSettings(
-      "user_agent_override", user_agent);
+  // Keep YouTube's session cookies and TCE settings in site storage.
+  auto* partition = render_frame_host().GetStoragePartition();
+  auto done = base::BarrierClosure(2, base::BindOnce(std::move(callback), true));
+  partition->GetNetworkContext()->ClearHttpCache(
+      base::Time(), base::Time::Max(), nullptr,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(base::OnceClosure(done)));
+  partition->ClearCodeCaches(base::Time(), base::Time::Max(),
+                             base::NullCallback(), done);
 }
 
 }  // namespace h5vcc_tizentube

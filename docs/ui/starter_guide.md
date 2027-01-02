@@ -121,7 +121,6 @@ using [Skia Gold](learn/glossary.md#skia-gold).
 * If you're a Noogler on the Chrome team, welcome! You should have gotten this
 already, but
 [here](https://sites.google.com/corp/google.com/chrome-top-level/more-resources/new-to-chrome)
-are some hopefully-helpful docs as you ramp up on Chrome in general;
-[here](/docs/contributing.md) are docs on the general contribution process.
+are some hopefully-helpful docs as you ramp up on Chrome in general.
 * Is it possible to debug the UI that you're building? Yes!
 [Here](learn/ui_debugging.md) are a few tools to help you.
